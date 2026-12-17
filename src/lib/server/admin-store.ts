@@ -156,12 +156,14 @@ export async function listEvents(): Promise<EventMeta[]> {
 
   for (const slug of slugs) {
     const raw = await redis.hgetall(REDIS_KEYS.eventMeta(slug));
+    if (raw === null) {
+      // Clean up genuinely expired event slug from index lazily
+      await redis.srem(REDIS_KEYS.eventsIndex, slug);
+      continue;
+    }
     const parsed = parseEventMeta(raw);
     if (parsed) {
       events.push(parsed);
-    } else {
-      // Clean up expired event slug from index lazily
-      await redis.srem(REDIS_KEYS.eventsIndex, slug);
     }
   }
 

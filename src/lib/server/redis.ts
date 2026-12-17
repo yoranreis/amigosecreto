@@ -135,6 +135,30 @@ end
 return "RELEASED"
 `;
 
+export function normalizeHGetAllResult(res: unknown): Record<string, string> | null {
+  if (!res) return null;
+  if (Array.isArray(res)) {
+    if (res.length === 0) return null;
+    const obj: Record<string, string> = {};
+    for (let i = 0; i < res.length; i += 2) {
+      const field = res[i];
+      const value = res[i + 1];
+      if (field !== undefined && field !== null) {
+        obj[String(field)] = value !== undefined && value !== null ? String(value) : "";
+      }
+    }
+    return Object.keys(obj).length > 0 ? obj : null;
+  }
+  if (typeof res === "object") {
+    const obj: Record<string, string> = {};
+    for (const [field, value] of Object.entries(res as Record<string, unknown>)) {
+      obj[field] = value !== undefined && value !== null ? String(value) : "";
+    }
+    return Object.keys(obj).length > 0 ? obj : null;
+  }
+  return null;
+}
+
 class UpstashAdapter implements AtelierRedisAdapter {
   private readonly client: Redis;
 
@@ -148,7 +172,7 @@ class UpstashAdapter implements AtelierRedisAdapter {
 
   async get<T = string>(key: string): Promise<T | null> {
     const val = await this.client.get<T>(key);
-    return val ?? null;
+    return val === null || val === undefined ? null : val;
   }
 
   async set(
@@ -171,7 +195,7 @@ class UpstashAdapter implements AtelierRedisAdapter {
 
   async del(...keys: string[]): Promise<number> {
     if (keys.length === 0) return 0;
-    return this.client.del(...keys);
+    return Number((await this.client.del(...keys)) ?? 0);
   }
 
   async expire(key: string, ttlSeconds: number): Promise<void> {
@@ -180,7 +204,7 @@ class UpstashAdapter implements AtelierRedisAdapter {
 
   async hget<T = string>(key: string, field: string): Promise<T | null> {
     const val = await this.client.hget<T>(key, field);
-    return val ?? null;
+    return val === null || val === undefined ? null : val;
   }
 
   async hset(key: string, values: Record<string, string>): Promise<void> {
@@ -188,34 +212,34 @@ class UpstashAdapter implements AtelierRedisAdapter {
   }
 
   async hgetall(key: string): Promise<Record<string, string> | null> {
-    const res = await this.client.hgetall<Record<string, string>>(key);
-    if (!res || Object.keys(res).length === 0) return null;
-    return res;
+    const res: unknown = await this.client.hgetall<Record<string, unknown>>(key);
+    return normalizeHGetAllResult(res);
   }
 
   async hdel(key: string, ...fields: string[]): Promise<number> {
     if (fields.length === 0) return 0;
-    return this.client.hdel(key, ...fields);
+    return Number((await this.client.hdel(key, ...fields)) ?? 0);
   }
 
   async sadd(key: string, ...members: string[]): Promise<number> {
     if (members.length === 0) return 0;
     const [first, ...rest] = members;
-    return this.client.sadd(key, first, ...rest);
+    return Number((await this.client.sadd(key, first, ...rest)) ?? 0);
   }
 
   async srem(key: string, ...members: string[]): Promise<number> {
     if (members.length === 0) return 0;
-    return this.client.srem(key, ...members);
+    return Number((await this.client.srem(key, ...members)) ?? 0);
   }
 
   async smembers(key: string): Promise<string[]> {
-    return this.client.smembers<string[]>(key);
+    const res: unknown = await this.client.smembers<string[]>(key);
+    return Array.isArray(res) ? res.map(String) : [];
   }
 
   async sismember(key: string, member: string): Promise<boolean> {
     const res = await this.client.sismember(key, member);
-    return res === 1;
+    return Number(res) === 1;
   }
 
   async atomicRateLimit(

@@ -166,8 +166,12 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
       setNewDate("");
       setNewBudget("Até R$ 50");
       setShowCreate(false);
-      await fetchEvents();
+      setEvents((prev) => [
+        data.event!,
+        ...prev.filter((item) => item.slug !== data.event!.slug),
+      ]);
       setSelectedSlug(data.event.slug);
+      await Promise.all([fetchEventDetail(data.event.slug), fetchEvents()]);
       setFeedback({
         type: "ok",
         text: "Evento criado. Copie e envie o link coletivo abaixo para os convidados.",
@@ -400,17 +404,19 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
           </Link>
 
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowCreate((v) => !v)}
-              className="atelier-ghost-btn inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[11px] font-semibold uppercase tracking-[0.12em] sm:px-4"
-            >
-              <PlusIcon size={14} className="text-champagne" />
-              <span className="sm:hidden">{showCreate ? "Fechar" : "Novo"}</span>
-              <span className="hidden sm:inline">
-                {showCreate ? "Fechar" : "Novo evento"}
-              </span>
-            </button>
+            {events.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowCreate((v) => !v)}
+                className="atelier-ghost-btn inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[11px] font-semibold uppercase tracking-[0.12em] sm:px-4"
+              >
+                {!showCreate && <PlusIcon size={14} className="text-champagne" />}
+                <span className="sm:hidden">{showCreate ? "Voltar" : "Novo"}</span>
+                <span className="hidden sm:inline">
+                  {showCreate ? "Voltar ao evento" : "Novo evento"}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleLogout}
