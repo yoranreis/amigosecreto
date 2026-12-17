@@ -1,0 +1,25 @@
+export const ATELIER_TOKENS = {
+  colors: {
+    emeraldDeep: "#0B2921",
+    emeraldMid: "#133C31",
+    emeraldDark: "#061813",
+    wine: "#8C2639",
+    wineDeep: "#631827",
+    champagne: "#D4B477",
+    champagneLight: "#EED7A8",
+    champagneDim: "#997D4A",
+    ivory: "#F5EFE6",
+    ivoryWarm: "#E8DEC9",
+    graphite: "#151515",
+    inkMuted: "#3E4E48",
+  },
+  motion: {
+    easeEditorial: [0.22, 1, 0.36, 1] as const,
+    easeCurtain: [0.65, 0, 0.35, 1] as const,
+    easeTactile: [0.34, 1.56, 0.64, 1] as const,
+    durationFast: 0.28,
+    durationBase: 0.55,
+    durationSlow: 0.9,
+    revealTotalSeconds: 4.8,
+  },
+} as const;
