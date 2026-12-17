@@ -1,9 +1,26 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { BrandMark, HairlineDivider } from "@/components/atelier/BrandMark";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChildStarIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  EyeIcon,
+  EyeOffIcon,
+  KeyIcon,
+  LogOutIcon,
+  PlusIcon,
+  RefreshIcon,
+  ShieldLockIcon,
+  SparklesIcon,
+  UserCheckIcon,
+} from "@/components/atelier/AtelierIcons";
 import type { AdminEventView, EventMeta } from "@/lib/types";
 
 interface OrganizerStudioProps {
@@ -13,6 +30,7 @@ interface OrganizerStudioProps {
 export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) {
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [accessKey, setAccessKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
 
@@ -20,6 +38,7 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [eventView, setEventView] = useState<AdminEventView | null>(null);
   const [loadingEvents, setLoadingEvents] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(
     null
   );
@@ -42,14 +61,19 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
   const [copiedLink, setCopiedLink] = useState(false);
 
   const fetchEventDetail = useCallback(async (slug: string) => {
-    const res = await fetch(`/api/admin/events/${slug}`, { cache: "no-store" });
-    if (res.status === 401) {
-      setAuthenticated(false);
-      return;
-    }
-    if (res.ok) {
-      const data = (await res.json()) as AdminEventView;
-      setEventView(data);
+    setRefreshing(true);
+    try {
+      const res = await fetch(`/api/admin/events/${slug}`, { cache: "no-store" });
+      if (res.status === 401) {
+        setAuthenticated(false);
+        return;
+      }
+      if (res.ok) {
+        const data = (await res.json()) as AdminEventView;
+        setEventView(data);
+      }
+    } finally {
+      setRefreshing(false);
     }
   }, []);
 
@@ -144,7 +168,10 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
       setShowCreate(false);
       await fetchEvents();
       setSelectedSlug(data.event.slug);
-      setFeedback({ type: "ok", text: "Evento criado. Compartilhe o link coletivo com o grupo." });
+      setFeedback({
+        type: "ok",
+        text: "Evento criado. Copie e envie o link coletivo abaixo para os convidados.",
+      });
     } finally {
       setCreating(false);
     }
@@ -230,7 +257,10 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
         error?: string;
       };
       if (!res.ok) {
-        setFeedback({ type: "error", text: data.error || "Não foi possível liberar o sorteio." });
+        setFeedback({
+          type: "error",
+          text: data.error || "Não foi possível liberar o sorteio.",
+        });
         return;
       }
       setConfirmRelease(false);
@@ -238,7 +268,7 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
       await fetchEvents();
       setFeedback({
         type: "ok",
-        text: `Sorteio selado e liberado para ${data.approvedCount} participantes aprovados.`,
+        text: `Sorteio selado e liberado para ${data.approvedCount} participantes aprovados. Agora basta avisar o grupo para abrir o link novamente.`,
       });
     } finally {
       setReleasing(false);
@@ -269,48 +299,62 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
       <main className="flex min-h-dvh flex-col justify-between px-6 safe-top safe-bottom">
         <header className="mx-auto flex w-full max-w-3xl items-center justify-between pt-2">
           <Link href="/" className="flex items-center gap-3 text-champagne">
-            <BrandMark size={28} />
-            <span className="text-[11px] font-medium uppercase tracking-[0.26em]">
+            <BrandMark size={30} />
+            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-champagne-light">
               Atelier Secreto
             </span>
           </Link>
         </header>
 
         <section className="mx-auto my-auto w-full max-w-sm py-12 text-center">
-          <p className="text-[11px] uppercase tracking-[0.28em] text-champagne">
+          <div className="mx-auto mb-5 inline-flex h-12 w-12 items-center justify-center rounded-full border border-champagne/40 bg-champagne/12 text-champagne-light">
+            <KeyIcon size={22} />
+          </div>
+
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-champagne">
             Acesso Protegido
           </p>
-          <h1 className="mt-3 font-serif text-4xl font-light text-ivory">
+          <h1 className="mt-2.5 font-serif text-4xl font-medium text-ivory">
             Ateliê do Organizador
           </h1>
           <HairlineDivider className="my-6" />
-          <p className="text-xs leading-relaxed text-ivory/68">
-            Informe a chave secreta configurada no ambiente para criar eventos,
-            aprovar inscritos e liberar o sorteio.
+          <p className="text-sm leading-relaxed text-ivory/80">
+            Informe a chave secreta do organizador para criar o evento, aprovar
+            participantes e liberar o sorteio.
           </p>
 
           <form onSubmit={handleLogin} className="mt-9 space-y-6">
             <div>
               <label
                 htmlFor="organizer-key"
-                className="block text-[10px] uppercase tracking-[0.22em] text-champagne/85"
+                className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-champagne-light"
               >
                 Chave do Organizador
               </label>
-              <input
-                id="organizer-key"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={accessKey}
-                onChange={(e) => setAccessKey(e.target.value)}
-                placeholder="Digite sua chave secreta"
-                className="atelier-underline-input mt-2 w-full py-3 text-center text-base tracking-wide"
-              />
+              <div className="relative mt-2">
+                <input
+                  id="organizer-key"
+                  type={showKey ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  value={accessKey}
+                  onChange={(e) => setAccessKey(e.target.value)}
+                  placeholder="Digite sua chave secreta"
+                  className="atelier-underline-input w-full py-3 pl-9 pr-11 text-center text-base font-medium tracking-wide"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((v) => !v)}
+                  aria-label={showKey ? "Ocultar chave" : "Mostrar chave"}
+                  className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center text-champagne/80 transition hover:text-champagne-light"
+                >
+                  {showKey ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+                </button>
+              </div>
             </div>
 
             {authError && (
-              <p role="alert" className="text-xs text-[#F2B8C2]">
+              <p role="alert" className="text-sm font-medium text-[#F5BFC9]">
                 {authError}
               </p>
             )}
@@ -318,14 +362,15 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
             <button
               type="submit"
               disabled={authLoading || accessKey.trim().length === 0}
-              className="atelier-cta min-h-[50px] w-full cursor-pointer rounded-full text-xs font-semibold uppercase tracking-[0.18em]"
+              className="atelier-cta inline-flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-full text-xs font-bold uppercase tracking-[0.16em]"
             >
-              {authLoading ? "Validando acesso..." : "Entrar no Ateliê"}
+              <ShieldLockIcon size={16} />
+              <span>{authLoading ? "Validando acesso..." : "Entrar no Ateliê"}</span>
             </button>
           </form>
         </section>
 
-        <footer className="text-center text-[11px] text-ivory/45">
+        <footer className="text-center text-xs text-ivory/65">
           Sessão protegida por cookie HttpOnly e controle de tentativas.
         </footer>
       </main>
@@ -345,31 +390,34 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
   return (
     <main className="min-h-dvh px-5 safe-top safe-bottom sm:px-8">
       <div className="mx-auto max-w-3xl pb-16">
-        {/* Top Bar */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-champagne/20 pb-5 pt-2">
-          <Link href="/" className="flex items-center gap-3 text-champagne">
-            <BrandMark size={28} />
-            <div>
-              <span className="block text-[10px] font-medium uppercase tracking-[0.26em]">
-                Ateliê do Organizador
-              </span>
-            </div>
+        {/* Crisp Single-Row Top Bar (never wraps awkwardly on mobile) */}
+        <header className="flex items-center justify-between gap-2 border-b border-champagne/22 pb-4 pt-2">
+          <Link href="/" className="flex min-w-0 items-center gap-2.5 text-champagne">
+            <BrandMark size={28} className="shrink-0" />
+            <span className="truncate text-[11px] font-semibold uppercase tracking-[0.18em] text-champagne-light sm:text-xs">
+              Organizador
+            </span>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setShowCreate((v) => !v)}
-              className="atelier-ghost-btn min-h-[44px] cursor-pointer rounded-full px-4 text-[11px] font-medium uppercase tracking-[0.16em]"
+              className="atelier-ghost-btn inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[11px] font-semibold uppercase tracking-[0.12em] sm:px-4"
             >
-              {showCreate ? "Fechar novo evento" : "Novo evento"}
+              <PlusIcon size={14} className="text-champagne" />
+              <span className="sm:hidden">{showCreate ? "Fechar" : "Novo"}</span>
+              <span className="hidden sm:inline">
+                {showCreate ? "Fechar" : "Novo evento"}
+              </span>
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="min-h-[44px] cursor-pointer px-3 text-[11px] uppercase tracking-[0.16em] text-ivory/60 transition hover:text-ivory"
+              className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ivory/75 transition hover:text-ivory"
             >
-              Sair
+              <LogOutIcon size={15} />
+              <span>Sair</span>
             </button>
           </div>
         </header>
@@ -382,10 +430,10 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               role="status"
-              className={`mt-6 border-l-2 px-4 py-3 text-xs leading-relaxed ${
+              className={`mt-6 border-l-2 px-4 py-3.5 text-sm leading-relaxed ${
                 feedback.type === "error"
-                  ? "border-wine bg-wine/20 text-[#F7CDD5]"
-                  : "border-champagne bg-champagne/10 text-ivory"
+                  ? "border-wine bg-wine/25 text-[#FAD4DC]"
+                  : "border-champagne bg-champagne/14 text-ivory"
               }`}
             >
               {feedback.text}
@@ -400,20 +448,20 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden border-b border-champagne/20 py-8"
+              className="overflow-hidden border-b border-champagne/22 py-8"
             >
-              <p className="text-[10px] uppercase tracking-[0.26em] text-champagne">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-champagne">
                 Nova Edição
               </p>
-              <h2 className="mt-1 font-serif text-3xl font-light text-ivory">
+              <h2 className="mt-1.5 font-serif text-3xl font-medium text-ivory sm:text-4xl">
                 Criar evento de amigo secreto
               </h2>
 
-              <form onSubmit={handleCreateEvent} className="mt-6 space-y-5">
+              <form onSubmit={handleCreateEvent} className="mt-6 space-y-6">
                 <div>
                   <label
                     htmlFor="event-name"
-                    className="block text-[10px] uppercase tracking-[0.22em] text-ivory/65"
+                    className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ivory/80"
                   >
                     Nome do evento *
                   </label>
@@ -424,18 +472,18 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                     maxLength={80}
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="Ex.: Natal da Família Reis 2026"
-                    className="atelier-underline-input mt-1.5 w-full py-2.5 font-serif text-2xl"
+                    placeholder="Ex.: Amigo Secreto Natal 2026"
+                    className="atelier-underline-input mt-1.5 w-full py-2.5 font-serif text-2xl font-medium text-ivory"
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                   <div>
                     <label
                       htmlFor="event-date"
-                      className="block text-[10px] uppercase tracking-[0.22em] text-ivory/65"
+                      className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ivory/80"
                     >
-                      Data da revelação (opcional)
+                      Data da entrega (opcional)
                     </label>
                     <input
                       id="event-date"
@@ -443,14 +491,18 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                       maxLength={60}
                       value={newDate}
                       onChange={(e) => setNewDate(e.target.value)}
-                      placeholder="Ex.: 24 de Dezembro às 21h"
-                      className="atelier-underline-input mt-1.5 w-full py-2.5 text-sm"
+                      placeholder="Deixe vazio se preferir"
+                      className="atelier-underline-input mt-1.5 w-full py-2.5 text-sm font-medium text-ivory"
                     />
+                    <p className="mt-2 text-xs leading-relaxed text-ivory/65">
+                      Apenas informativo no convite. Você libera o sorteio
+                      manualmente quando todos terminarem o cadastro.
+                    </p>
                   </div>
                   <div>
                     <label
                       htmlFor="event-budget"
-                      className="block text-[10px] uppercase tracking-[0.22em] text-ivory/65"
+                      className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ivory/80"
                     >
                       Valor máximo do presente (opcional)
                     </label>
@@ -461,18 +513,19 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                       value={newBudget}
                       onChange={(e) => setNewBudget(e.target.value)}
                       placeholder="Ex.: Até R$ 50"
-                      className="atelier-underline-input mt-1.5 w-full py-2.5 text-sm"
+                      className="atelier-underline-input mt-1.5 w-full py-2.5 text-sm font-medium text-ivory"
                     />
                   </div>
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-1">
                   <button
                     type="submit"
                     disabled={creating || newName.trim().length < 2}
-                    className="atelier-cta min-h-[48px] w-full cursor-pointer rounded-full px-8 text-xs font-semibold uppercase tracking-[0.18em] sm:w-auto"
+                    className="atelier-cta inline-flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-8 text-xs font-bold uppercase tracking-[0.16em] sm:w-auto"
                   >
-                    {creating ? "Criando..." : "Criar evento"}
+                    <SparklesIcon size={16} />
+                    <span>{creating ? "Criando..." : "Criar evento"}</span>
                   </button>
                 </div>
               </form>
@@ -493,10 +546,10 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                     setSelectedSlug(ev.slug);
                     setConfirmRelease(false);
                   }}
-                  className={`min-h-[40px] shrink-0 cursor-pointer rounded-full border px-4 text-xs transition ${
+                  className={`min-h-[40px] shrink-0 cursor-pointer rounded-full border px-4 text-xs font-medium transition ${
                     active
-                      ? "border-champagne bg-champagne/18 text-ivory"
-                      : "border-champagne/20 text-ivory/60 hover:border-champagne/45 hover:text-ivory"
+                      ? "border-champagne bg-champagne/20 text-ivory"
+                      : "border-champagne/25 text-ivory/72 hover:border-champagne/55 hover:text-ivory"
                   }`}
                 >
                   {ev.name}
@@ -508,25 +561,30 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
 
         {/* Active Event Workspace */}
         {loadingEvents && !eventView && (
-          <p className="py-16 text-center text-xs uppercase tracking-[0.22em] text-ivory/55">
+          <p className="py-16 text-center text-xs font-semibold uppercase tracking-[0.18em] text-ivory/70">
             Carregando eventos...
           </p>
         )}
 
         {eventView && (
           <div className="mt-8 space-y-11">
-            {/* Event Title & Collective Link */}
-            <section className="space-y-5">
+            {/* Event Title & Collective Link with Visual Invite Preview */}
+            <section className="space-y-6">
               <div className="flex flex-wrap items-baseline justify-between gap-3">
                 <div>
-                  <span className="text-[10px] uppercase tracking-[0.26em] text-champagne">
-                    {isOpen ? "Inscrições Abertas" : "Sorteio Selado & Liberado"}
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-champagne">
+                    <SparklesIcon size={13} />
+                    <span>
+                      {isOpen
+                        ? "Inscrições Abertas"
+                        : "Sorteio Selado & Liberado"}
+                    </span>
                   </span>
-                  <h1 className="mt-1 font-serif text-4xl font-light text-ivory sm:text-5xl">
+                  <h1 className="mt-1.5 font-serif text-4xl font-medium text-ivory sm:text-5xl">
                     {eventView.meta.name}
                   </h1>
                   {(eventView.meta.eventDate || eventView.meta.giftBudget) && (
-                    <p className="mt-2 text-xs tracking-wide text-ivory/68">
+                    <p className="mt-2 text-sm font-medium text-champagne-light/90">
                       {[eventView.meta.eventDate, eventView.meta.giftBudget]
                         .filter(Boolean)
                         .join(" · ")}
@@ -537,43 +595,75 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                 <button
                   type="button"
                   onClick={() => fetchEventDetail(eventView.meta.slug)}
-                  className="min-h-[40px] cursor-pointer text-[11px] uppercase tracking-[0.18em] text-champagne/80 underline decoration-champagne/40 underline-offset-4 hover:text-champagne"
+                  className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-champagne-light underline decoration-champagne/50 underline-offset-4 hover:text-ivory"
                 >
-                  Atualizar lista
+                  <RefreshIcon
+                    size={15}
+                    className={refreshing ? "animate-spin" : ""}
+                  />
+                  <span>Atualizar lista</span>
                 </button>
               </div>
 
-              {/* Collective Invite Link Strip */}
-              <div className="border-y border-champagne/22 py-5">
-                <p className="text-[10px] uppercase tracking-[0.24em] text-champagne">
-                  Link Coletivo de Inscrição
-                </p>
-                <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <code className="block overflow-x-auto whitespace-nowrap rounded-lg border border-champagne/20 bg-emerald-dark/45 px-3.5 py-2.5 font-mono text-[11px] text-ivory/90">
+              {/* Collective Invite Link + Visual Preview Card */}
+              <div className="grid grid-cols-1 gap-5 border-y border-champagne/24 py-6 sm:grid-cols-12 sm:items-center">
+                <div className="space-y-3 sm:col-span-7">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-champagne">
+                    {isOpen
+                      ? "Link Coletivo de Inscrição"
+                      : "Link do Evento · Acesso à Revelação"}
+                  </p>
+                  <code className="block overflow-x-auto whitespace-nowrap rounded-lg border border-champagne/28 bg-emerald-dark/65 px-3.5 py-2.5 font-mono text-xs text-ivory">
                     {inviteUrl}
                   </code>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       onClick={handleCopyInvite}
-                      className="atelier-cta min-h-[44px] cursor-pointer rounded-full px-5 text-[11px] font-semibold uppercase tracking-[0.16em]"
+                      className="atelier-cta inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full px-5 text-xs font-bold uppercase tracking-[0.14em]"
                     >
-                      {copiedLink ? "Link copiado" : "Copiar link"}
+                      {copiedLink ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
+                      <span>{copiedLink ? "Link copiado" : "Copiar link"}</span>
                     </button>
                     <Link
                       href={`/e/${eventView.meta.slug}`}
                       target="_blank"
-                      className="atelier-ghost-btn inline-flex min-h-[44px] items-center rounded-full px-4 text-[11px] uppercase tracking-[0.15em]"
+                      className="atelier-ghost-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold uppercase tracking-[0.14em]"
                     >
-                      Abrir
+                      <ExternalLinkIcon size={14} />
+                      <span>Abrir</span>
                     </Link>
                   </div>
+                  <p className="text-xs leading-relaxed text-ivory/75">
+                    {isOpen
+                      ? "Os convidados veem apenas o convite (nunca este painel). Se você também participa, abra o link e inscreva-se normalmente."
+                      : "Envie este mesmo link no grupo para que cada participante entre e clique para revelar seu amigo secreto."}
+                  </p>
                 </div>
-                <p className="mt-3 text-xs leading-relaxed text-ivory/58">
-                  Envie este único link para todos os convidados. Caso você também
-                  participe, inscreva-se por ele normalmente para receber sua
-                  identidade privada e seu código secreto.
-                </p>
+
+                {/* Live Guest Preview Thumbnail */}
+                <div className="sm:col-span-5">
+                  <div className="overflow-hidden rounded-xl border border-champagne/30 bg-emerald-dark/70 p-2">
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg">
+                      <Image
+                        src="/images/og-preview.jpg"
+                        alt="Prévia do convite enviado aos participantes"
+                        fill
+                        sizes="(max-width: 640px) 100vw, 280px"
+                        className="object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-emerald-dark/85 via-emerald-dark/15 to-transparent" />
+                      <div className="absolute bottom-2.5 left-3 right-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-champagne-light">
+                          Prévia do Convite
+                        </p>
+                        <p className="truncate font-serif text-base font-medium text-ivory">
+                          {eventView.meta.name}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -581,14 +671,14 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
             <section className="space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.26em] text-champagne">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-champagne">
                     01 · Convidados
                   </p>
-                  <h2 className="mt-0.5 font-serif text-2xl font-light text-ivory">
+                  <h2 className="mt-1 font-serif text-2xl font-medium text-ivory sm:text-3xl">
                     Inscrições e Aprovação
                   </h2>
                 </div>
-                <p className="text-xs text-ivory/65">
+                <p className="text-xs font-semibold text-ivory/80">
                   {approvedCount} aprovado{approvedCount === 1 ? "" : "s"}
                   {pendingCount > 0
                     ? ` · ${pendingCount} pendente${pendingCount === 1 ? "" : "s"}`
@@ -597,46 +687,52 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
               </div>
 
               {eventView.participants.length === 0 ? (
-                <div className="border border-dashed border-champagne/25 px-5 py-8 text-center">
-                  <p className="font-serif text-lg text-ivory/80">
+                <div className="rounded-xl border border-dashed border-champagne/30 bg-emerald-dark/30 px-5 py-9 text-center">
+                  <p className="font-serif text-xl font-medium text-ivory">
                     Nenhum convidado inscrito ainda.
                   </p>
-                  <p className="mt-1 text-xs text-ivory/55">
-                    Compartilhe o link coletivo acima e atualize esta lista para
-                    aprovar os participantes.
+                  <p className="mt-1.5 text-xs leading-relaxed text-ivory/75">
+                    Compartilhe o link coletivo acima e clique em &ldquo;Atualizar
+                    lista&rdquo; conforme o pessoal for entrando.
                   </p>
                 </div>
               ) : (
-                <ul className="divide-y divide-champagne/15 border-y border-champagne/15">
+                <ul className="divide-y divide-champagne/18 border-y border-champagne/18">
                   {eventView.participants.map((p) => (
                     <li
                       key={p.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                      className="flex flex-wrap items-center justify-between gap-3 py-4"
                     >
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-baseline gap-2">
-                          <p className="truncate font-serif text-xl text-ivory">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate font-serif text-xl font-medium text-ivory">
                             {p.name}
                           </p>
                           {p.isChild && (
-                            <span className="rounded-full border border-champagne/35 px-2 py-0.5 text-[9px] uppercase tracking-[0.18em] text-champagne-light">
-                              Criança
-                              {p.guardianId && participantMap.get(p.guardianId)
-                                ? ` · com ${participantMap.get(p.guardianId)?.split(" ")[0]}`
-                                : ""}
+                            <span className="inline-flex items-center gap-1 rounded-full border border-champagne/40 bg-champagne/12 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-champagne-light">
+                              <ChildStarIcon size={12} />
+                              <span>
+                                Criança
+                                {p.guardianId && participantMap.get(p.guardianId)
+                                  ? ` · com ${participantMap.get(p.guardianId)?.split(" ")[0]}`
+                                  : ""}
+                              </span>
                             </span>
                           )}
                         </div>
                         <p
-                          className={`text-[10px] uppercase tracking-[0.2em] ${
+                          className={`mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] ${
                             p.status === "APPROVED"
-                              ? "text-champagne"
-                              : "text-ivory/50"
+                              ? "text-champagne-light"
+                              : "text-ivory/65"
                           }`}
                         >
-                          {p.status === "APPROVED"
-                            ? "Aprovado para o sorteio"
-                            : "Aguardando aprovação"}
+                          {p.status === "APPROVED" && <UserCheckIcon size={13} />}
+                          <span>
+                            {p.status === "APPROVED"
+                              ? "Aprovado para o sorteio"
+                              : "Aguardando aprovação"}
+                          </span>
                         </p>
                       </div>
 
@@ -646,15 +742,16 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                             <button
                               type="button"
                               onClick={() => handleSetApproval(p.id, "APPROVED")}
-                              className="atelier-cta min-h-[44px] cursor-pointer rounded-full px-4 text-[11px] font-semibold uppercase tracking-[0.14em]"
+                              className="atelier-cta inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-bold uppercase tracking-[0.12em]"
                             >
-                              Aprovar
+                              <CheckIcon size={14} />
+                              <span>Aprovar</span>
                             </button>
                           ) : (
                             <button
                               type="button"
                               onClick={() => handleSetApproval(p.id, "PENDING")}
-                              className="atelier-ghost-btn min-h-[44px] cursor-pointer rounded-full px-4 text-[11px] uppercase tracking-[0.14em]"
+                              className="atelier-ghost-btn min-h-[44px] cursor-pointer rounded-full px-4 text-xs font-semibold uppercase tracking-[0.12em]"
                             >
                               Pausar
                             </button>
@@ -663,7 +760,7 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                             type="button"
                             onClick={() => handleRemoveParticipant(p.id)}
                             aria-label={`Remover ${p.name}`}
-                            className="min-h-[44px] cursor-pointer px-2.5 text-[11px] uppercase tracking-[0.14em] text-[#E8A5B1] transition hover:text-[#F8CFD7]"
+                            className="min-h-[44px] cursor-pointer px-2.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#F2B5C0] transition hover:text-[#FFE0E6]"
                           >
                             Remover
                           </button>
@@ -679,69 +776,81 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
             {isOpen && eventView.participants.length >= 2 && (
               <section className="space-y-4">
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.26em] text-champagne">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-champagne">
                     02 · Regras de Composição
                   </p>
-                  <h2 className="mt-0.5 font-serif text-2xl font-light text-ivory">
+                  <h2 className="mt-1 font-serif text-2xl font-medium text-ivory sm:text-3xl">
                     Restrições de Sorteio
                   </h2>
-                  <p className="mt-1 text-xs text-ivory/60">
+                  <p className="mt-1 text-xs text-ivory/75">
                     Impeça que casais ou pares específicos se sorteiem.
                   </p>
                 </div>
 
                 <form
                   onSubmit={handleAddExclusion}
-                  className="grid grid-cols-1 gap-4 border-y border-champagne/18 py-5 sm:grid-cols-12 sm:items-end"
+                  className="grid grid-cols-1 gap-4 border-y border-champagne/22 py-5 sm:grid-cols-12 sm:items-end"
                 >
                   <div className="sm:col-span-4">
                     <label
                       htmlFor="excl-from"
-                      className="block text-[10px] uppercase tracking-[0.2em] text-ivory/60"
+                      className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-ivory/80"
                     >
                       Participante A
                     </label>
-                    <select
-                      id="excl-from"
-                      value={exclFrom}
-                      onChange={(e) => setExclFrom(e.target.value)}
-                      className="mt-1.5 min-h-[44px] w-full border-b border-champagne/40 bg-emerald-deep py-2 text-sm text-ivory focus:border-champagne focus:outline-none"
-                    >
-                      <option value="">Selecionar...</option>
-                      {eventView.participants.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="relative mt-1.5">
+                      <select
+                        id="excl-from"
+                        value={exclFrom}
+                        onChange={(e) => setExclFrom(e.target.value)}
+                        className="atelier-select min-h-[46px] w-full appearance-none rounded-lg border border-champagne/35 px-3.5 pr-9 text-sm font-medium focus:border-champagne focus:outline-none"
+                      >
+                        <option value="">Selecionar...</option>
+                        {eventView.participants.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDownIcon
+                        size={16}
+                        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-champagne"
+                      />
+                    </div>
                   </div>
 
                   <div className="sm:col-span-4">
                     <label
                       htmlFor="excl-to"
-                      className="block text-[10px] uppercase tracking-[0.2em] text-ivory/60"
+                      className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-ivory/80"
                     >
                       Não pode sortear B
                     </label>
-                    <select
-                      id="excl-to"
-                      value={exclTo}
-                      onChange={(e) => setExclTo(e.target.value)}
-                      className="mt-1.5 min-h-[44px] w-full border-b border-champagne/40 bg-emerald-deep py-2 text-sm text-ivory focus:border-champagne focus:outline-none"
-                    >
-                      <option value="">Selecionar...</option>
-                      {eventView.participants
-                        .filter((p) => p.id !== exclFrom)
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                    </select>
+                    <div className="relative mt-1.5">
+                      <select
+                        id="excl-to"
+                        value={exclTo}
+                        onChange={(e) => setExclTo(e.target.value)}
+                        className="atelier-select min-h-[46px] w-full appearance-none rounded-lg border border-champagne/35 px-3.5 pr-9 text-sm font-medium focus:border-champagne focus:outline-none"
+                      >
+                        <option value="">Selecionar...</option>
+                        {eventView.participants
+                          .filter((p) => p.id !== exclFrom)
+                          .map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                      </select>
+                      <ChevronDownIcon
+                        size={16}
+                        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-champagne"
+                      />
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-3 sm:col-span-4">
-                    <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs text-ivory/80">
+                    <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-medium text-ivory/90">
                       <input
                         type="checkbox"
                         checked={exclMutual}
@@ -753,19 +862,20 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                     <button
                       type="submit"
                       disabled={!exclFrom || !exclTo}
-                      className="atelier-ghost-btn min-h-[44px] cursor-pointer rounded-full px-4 text-[11px] uppercase tracking-[0.14em] disabled:opacity-40"
+                      className="atelier-ghost-btn inline-flex min-h-[46px] cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold uppercase tracking-[0.12em] disabled:opacity-40"
                     >
-                      Adicionar
+                      <PlusIcon size={14} />
+                      <span>Adicionar</span>
                     </button>
                   </div>
                 </form>
 
                 {eventView.exclusions.length > 0 && (
-                  <ul className="divide-y divide-champagne/12">
+                  <ul className="divide-y divide-champagne/15">
                     {eventView.exclusions.map((rule) => (
                       <li
                         key={`${rule.fromId}:${rule.toId}`}
-                        className="flex items-center justify-between py-2.5 text-xs text-ivory/80"
+                        className="flex items-center justify-between py-3 text-sm text-ivory/90"
                       >
                         <span>
                           <strong>{participantMap.get(rule.fromId) ?? "?"}</strong>{" "}
@@ -775,7 +885,7 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                         <button
                           type="button"
                           onClick={() => handleRemoveExclusion(rule.fromId, rule.toId)}
-                          className="min-h-[40px] cursor-pointer px-2 text-[11px] uppercase tracking-[0.14em] text-[#E8A5B1]"
+                          className="min-h-[40px] cursor-pointer px-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#F2B5C0]"
                         >
                           Remover
                         </button>
@@ -788,17 +898,17 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
 
             {/* Section 3: Feasibility & Irreversible Release */}
             <section className="space-y-4 border-t border-champagne/25 pt-7">
-              <p className="text-[10px] uppercase tracking-[0.26em] text-champagne">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-champagne">
                 03 · Selo e Liberação
               </p>
 
               {isOpen ? (
                 <div className="space-y-4">
                   <div
-                    className={`border-l-2 px-4 py-3 text-xs leading-relaxed ${
+                    className={`border-l-2 px-4 py-3.5 text-sm leading-relaxed ${
                       eventView.feasibility.valid
-                        ? "border-champagne bg-champagne/8 text-ivory"
-                        : "border-wine bg-wine/18 text-[#F5C6CE]"
+                        ? "border-champagne bg-champagne/12 text-ivory"
+                        : "border-wine bg-wine/25 text-[#FAD4DC]"
                     }`}
                   >
                     {eventView.feasibility.valid
@@ -811,16 +921,17 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                       type="button"
                       disabled={!eventView.feasibility.valid}
                       onClick={() => setConfirmRelease(true)}
-                      className="atelier-cta min-h-[52px] w-full cursor-pointer rounded-full px-8 text-xs font-semibold uppercase tracking-[0.16em] sm:w-auto"
+                      className="atelier-cta inline-flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-8 text-xs font-bold uppercase tracking-[0.15em] sm:w-auto"
                     >
-                      Encerrar e liberar sorteio
+                      <ShieldLockIcon size={16} />
+                      <span>Encerrar e liberar sorteio</span>
                     </button>
                   ) : (
-                    <div className="space-y-4 border border-champagne/35 bg-emerald-dark/65 p-5">
-                      <p className="font-serif text-xl text-ivory">
+                    <div className="space-y-4 rounded-xl border border-champagne/40 bg-emerald-dark/75 p-6">
+                      <p className="font-serif text-2xl font-medium text-ivory">
                         Confirmar liberação definitiva?
                       </p>
-                      <p className="text-xs leading-relaxed text-ivory/72">
+                      <p className="text-sm leading-relaxed text-ivory/82">
                         Ao confirmar, novas inscrições serão bloqueadas
                         permanentemente, o sorteio criptográfico será selado no
                         servidor para os {approvedCount} participantes aprovados e
@@ -831,16 +942,19 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                           type="button"
                           disabled={releasing}
                           onClick={handleReleaseDraw}
-                          className="atelier-cta min-h-[48px] cursor-pointer rounded-full px-6 text-xs font-semibold uppercase tracking-[0.16em]"
+                          className="atelier-cta inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-full px-6 text-xs font-bold uppercase tracking-[0.14em]"
                         >
-                          {releasing
-                            ? "Selando sorteio..."
-                            : "Confirmar e liberar agora"}
+                          <SparklesIcon size={15} />
+                          <span>
+                            {releasing
+                              ? "Selando sorteio..."
+                              : "Confirmar e liberar agora"}
+                          </span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmRelease(false)}
-                          className="atelier-ghost-btn min-h-[48px] cursor-pointer rounded-full px-6 text-xs uppercase tracking-[0.16em]"
+                          className="atelier-ghost-btn min-h-[48px] cursor-pointer rounded-full px-6 text-xs font-semibold uppercase tracking-[0.14em]"
                         >
                           Cancelar
                         </button>
@@ -849,11 +963,14 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                   )}
                 </div>
               ) : (
-                <div className="border border-champagne/30 bg-emerald-dark/50 p-6 space-y-2.5">
-                  <p className="font-serif text-2xl text-champagne-light">
-                    Sorteio liberado e selado em sigilo
-                  </p>
-                  <p className="text-xs leading-relaxed text-ivory/75">
+                <div className="space-y-2.5 rounded-xl border border-champagne/35 bg-emerald-dark/60 p-6">
+                  <div className="flex items-center gap-2.5 text-champagne-light">
+                    <ShieldLockIcon size={20} />
+                    <p className="font-serif text-2xl font-medium">
+                      Sorteio liberado e selado em sigilo
+                    </p>
+                  </div>
+                  <p className="text-sm leading-relaxed text-ivory/82">
                     As inscrições estão encerradas e a distribuição completa foi
                     criptografada para os {approvedCount} participantes aprovados.
                     Por proteção absoluta à privacidade do grupo, este painel não

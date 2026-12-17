@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { BrandMark, HairlineDivider } from "@/components/atelier/BrandMark";
@@ -13,6 +14,66 @@ export const dynamic = "force-dynamic";
 
 interface EventPageProps {
   params: Promise<{ slug: string }>;
+}
+
+/**
+ * Dynamic link preview metadata (WhatsApp / Telegram / iMessage).
+ * Exposes ONLY public event title and optional budget/date — NEVER participant names or statuses.
+ */
+export async function generateMetadata({
+  params,
+}: EventPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  if (!isValidSlug(slug)) {
+    return { title: "Convite Indisponível — Atelier Secreto" };
+  }
+
+  let event = null;
+  try {
+    event = await getPublicEventInfo(slug);
+  } catch {
+    event = null;
+  }
+
+  if (!event) {
+    return { title: "Convite Indisponível — Atelier Secreto" };
+  }
+
+  const subtitleParts = [
+    "Convite Privado de Amigo Secreto",
+    event.giftBudget ? `Presente: ${event.giftBudget}` : null,
+    event.eventDate || null,
+  ].filter(Boolean);
+
+  return {
+    title: `${event.name} — Amigo Secreto`,
+    description: subtitleParts.join(" · "),
+    openGraph: {
+      title: `${event.name} — Convite de Amigo Secreto`,
+      description: subtitleParts.join(" · "),
+      type: "website",
+      locale: "pt_BR",
+      images: [
+        {
+          url: "/images/og-preview.jpg",
+          width: 1200,
+          height: 630,
+          alt: `${event.name} — Convite Privado de Amigo Secreto`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${event.name} — Amigo Secreto`,
+      description: subtitleParts.join(" · "),
+      images: ["/images/og-preview.jpg"],
+    },
+    robots: {
+      index: false,
+      follow: false,
+      nocache: true,
+    },
+  };
 }
 
 export default async function EventPage({ params }: EventPageProps) {
@@ -53,22 +114,22 @@ export default async function EventPage({ params }: EventPageProps) {
 function InvalidInviteView() {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center px-6 text-center safe-top safe-bottom">
-      <BrandMark className="text-champagne" size={34} />
-      <p className="mt-6 text-[10px] uppercase tracking-[0.28em] text-champagne">
+      <BrandMark className="text-champagne" size={38} />
+      <p className="mt-6 text-xs font-semibold uppercase tracking-[0.22em] text-champagne">
         Convite Indisponível
       </p>
-      <h1 className="mt-2 font-serif text-4xl font-normal text-ivory">
+      <h1 className="mt-2 font-serif text-4xl font-medium text-ivory">
         Este convite não foi encontrado.
       </h1>
       <HairlineDivider className="my-6" />
-      <p className="max-w-sm text-xs leading-relaxed text-ivory/70">
+      <p className="max-w-sm text-sm leading-relaxed text-ivory/80">
         Verifique se o link foi copiado por completo ou confirme com o
         organizador se o evento ainda está dentro do prazo de validade de 30
         dias.
       </p>
       <Link
         href="/"
-        className="atelier-ghost-btn mt-8 inline-flex min-h-[46px] items-center rounded-full px-6 text-xs uppercase tracking-[0.16em]"
+        className="atelier-ghost-btn mt-8 inline-flex min-h-[48px] items-center rounded-full px-7 text-xs font-semibold uppercase tracking-[0.16em]"
       >
         Voltar ao início
       </Link>

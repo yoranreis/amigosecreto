@@ -6,7 +6,8 @@ interface BrandMarkProps {
 }
 
 /**
- * Autoral geometric Atelier seal: fine diamond frame + stylized four-point ribbon star.
+ * Upgraded faceted Atelier wax-seal crest with crisp >=1.5px strokes
+ * that stay bold, balanced, and razor-sharp even at 24px on 1x displays.
  */
 export function BrandMark({ className = "", size = 34 }: BrandMarkProps) {
   return (
@@ -21,28 +22,21 @@ export function BrandMark({ className = "", size = 34 }: BrandMarkProps) {
     >
       <rect
         x="20"
-        y="3"
-        width="24"
-        height="24"
-        transform="rotate(45 20 3)"
+        y="2.5"
+        width="24.75"
+        height="24.75"
+        rx="3.2"
+        transform="rotate(45 20 2.5)"
+        fill="currentColor"
+        fillOpacity="0.12"
         stroke="currentColor"
-        strokeWidth="1"
-        strokeOpacity="0.6"
-      />
-      <rect
-        x="20"
-        y="7.2"
-        width="18.1"
-        height="18.1"
-        transform="rotate(45 20 7.2)"
-        stroke="currentColor"
-        strokeWidth="0.75"
-        strokeOpacity="0.35"
+        strokeWidth="1.65"
       />
       <path
-        d="M20 10.5L21.9 18.1L29.5 20L21.9 21.9L20 29.5L18.1 21.9L10.5 20L18.1 18.1L20 10.5Z"
+        d="M20 9.5L22.5 17.5L30.5 20L22.5 22.5L20 30.5L17.5 22.5L9.5 20L17.5 17.5L20 9.5Z"
         fill="currentColor"
       />
+      <circle cx="20" cy="20" r="2.2" fill="#0B2921" />
     </svg>
   );
 }
@@ -53,9 +47,9 @@ export function HairlineDivider({ className = "" }: { className?: string }) {
       aria-hidden="true"
       className={`flex items-center justify-center gap-3 ${className}`}
     >
-      <span className="h-px w-10 bg-gradient-to-r from-transparent to-champagne/45" />
-      <span className="h-1.5 w-1.5 rotate-45 border border-champagne/65" />
-      <span className="h-px w-10 bg-gradient-to-l from-transparent to-champagne/45" />
+      <span className="h-px w-12 bg-gradient-to-r from-transparent to-champagne/65" />
+      <span className="h-2 w-2 rotate-45 bg-champagne/80" />
+      <span className="h-px w-12 bg-gradient-to-l from-transparent to-champagne/65" />
     </div>
   );
 }

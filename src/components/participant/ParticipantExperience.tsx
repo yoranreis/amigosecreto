@@ -1,8 +1,26 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import Image from "next/image";
+import { motion } from "framer-motion";
 import { BrandMark, HairlineDivider } from "@/components/atelier/BrandMark";
+import {
+  CheckIcon,
+  ChildStarIcon,
+  CopyIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FastForwardIcon,
+  GiftBoxIcon,
+  KeyIcon,
+  PlusIcon,
+  ReplayIcon,
+  ShieldLockIcon,
+  SoundOffIcon,
+  SoundOnIcon,
+  SparklesIcon,
+  KeepsakeCornerFiligree,
+} from "@/components/atelier/AtelierIcons";
 import { GiftStage } from "@/components/scene/GiftStage";
 import type { RevealStage } from "@/components/scene/CelebrationEffects3D";
 import { atelierSound } from "@/lib/audio/atelier-sound";
@@ -54,6 +72,19 @@ function getManagedMembers(p: ParticipantSelfView | null): ManagedMemberView[] {
   ];
 }
 
+function pickInitialMember(
+  eventStatus: PublicEventInfo["status"],
+  p: ParticipantSelfView | null
+): ManagedMemberView | null {
+  const all = getManagedMembers(p);
+  if (all.length === 0) return null;
+  if (eventStatus === "RELEASED") {
+    const firstApproved = all.find((m) => m.approvalStatus === "APPROVED");
+    if (firstApproved) return firstApproved;
+  }
+  return all[0];
+}
+
 function resolveMemberStep(
   eventStatus: PublicEventInfo["status"],
   member: ManagedMemberView
@@ -79,8 +110,9 @@ export function ParticipantExperience({
     initialParticipant
   );
 
+  const initialChosen = pickInitialMember(initialEvent.status, initialParticipant);
   const [activeMemberId, setActiveMemberId] = useState<string>(
-    initialParticipant?.participantId ?? ""
+    initialChosen?.participantId ?? ""
   );
 
   const members = useMemo(() => getManagedMembers(participant), [participant]);
@@ -92,9 +124,8 @@ export function ParticipantExperience({
   }, [members, activeMemberId]);
 
   const [step, setStep] = useState<JourneyStep>(() => {
-    if (!initialParticipant) return "invite";
-    const first = getManagedMembers(initialParticipant)[0];
-    return resolveMemberStep(initialEvent.status, first);
+    if (!initialChosen) return "invite";
+    return resolveMemberStep(initialEvent.status, initialChosen);
   });
 
   // Registration & optional children state
@@ -112,8 +143,7 @@ export function ParticipantExperience({
   const [addingChildInWait, setAddingChildInWait] = useState(false);
   const [waitChildName, setWaitChildName] = useState("");
 
-  // Private reveal results keyed by participantId strictly in transient React memory
-  // (NEVER persisted in LocalStorage, sessionStorage, cookies, or browser cache)
+  // Private reveal results strictly held in transient React memory (never LocalStorage/cookie/cache)
   const [revealedByMember, setRevealedByMember] = useState<Record<string, string>>(
     {}
   );
@@ -132,13 +162,24 @@ export function ParticipantExperience({
     };
   }, []);
 
+  // QA Privacy Hardening: Auto-veil any visible drawn name whenever user locks screen or switches app
+  useEffect(() => {
+    const onVisibilityPrivacy = () => {
+      if (document.visibilityState === "hidden") {
+        setVisibleByMember({});
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityPrivacy);
+    return () => document.removeEventListener("visibilitychange", onVisibilityPrivacy);
+  }, []);
+
   const toggleSound = () => {
     const next = !muted;
     setMuted(next);
     atelierSound.setMuted(next);
   };
 
-  // Visibility-aware moderate polling in the waiting room (stops once released)
+  // Immediate + visibility-aware moderate polling in the waiting room (stops once released)
   useEffect(() => {
     if (step !== "waiting" || !participant) return;
     if (event.status === "RELEASED") return;
@@ -162,9 +203,21 @@ export function ParticipantExperience({
         if (data.authenticated && data.participant) {
           setParticipant(data.participant);
           const nextMembers = getManagedMembers(data.participant);
-          const current =
+          let current =
             nextMembers.find((m) => m.participantId === activeMemberId) ??
             nextMembers[0];
+          if (
+            data.event.status === "RELEASED" &&
+            current.approvalStatus !== "APPROVED"
+          ) {
+            const firstApproved = nextMembers.find(
+              (m) => m.approvalStatus === "APPROVED"
+            );
+            if (firstApproved) {
+              current = firstApproved;
+              setActiveMemberId(firstApproved.participantId);
+            }
+          }
           const nextStep = resolveMemberStep(data.event.status, current);
           if (nextStep !== "waiting") {
             setStep(nextStep);
@@ -175,6 +228,8 @@ export function ParticipantExperience({
       }
     };
 
+    // Poll once immediately on entering waiting room (eliminates 10s delay if released while copying code)
+    pollStatus();
     timer = window.setInterval(pollStatus, POLL_INTERVAL_MS);
 
     const onVisibilityChange = () => {
@@ -317,12 +372,12 @@ export function ParticipantExperience({
 
       setEvent(meData.event);
       setParticipant(meData.participant);
-      setActiveMemberId(meData.participant.participantId);
+      const chosen = pickInitialMember(meData.event.status, meData.participant)!;
+      setActiveMemberId(chosen.participantId);
       setRecoveryInput("");
       setRevealedByMember({});
       setVisibleByMember({});
-      const firstMember = getManagedMembers(meData.participant)[0];
-      setStep(resolveMemberStep(meData.event.status, firstMember));
+      setStep(resolveMemberStep(meData.event.status, chosen));
     } catch {
       setErrorMsg("Falha de conexão. Tente novamente.");
     } finally {
@@ -393,11 +448,8 @@ export function ParticipantExperience({
     if (step === "opening" || step === "celebrating") return;
     setErrorMsg(null);
     setActiveMemberId(member.participantId);
-    // Veil previously shown name when switching between family members to preserve privacy
-    setVisibleByMember((prev) => ({
-      ...prev,
-      [member.participantId]: false,
-    }));
+    // Veil ALL visible names whenever switching between family members
+    setVisibleByMember({});
     setStep(resolveMemberStep(event.status, member));
   };
 
@@ -407,7 +459,7 @@ export function ParticipantExperience({
     const name = revealedByMember[memberId] ?? (await fetchPrivateResult(memberId));
     if (!name) return;
 
-    setVisibleByMember((prev) => ({ ...prev, [memberId]: true }));
+    setVisibleByMember({ [memberId]: true });
     setStep("opening");
     atelierSound.playFullRevealSequence();
   };
@@ -417,14 +469,14 @@ export function ParticipantExperience({
     const memberId = activeMember.participantId;
     const currentlyVisible = Boolean(visibleByMember[memberId]);
     if (currentlyVisible) {
-      setVisibleByMember((prev) => ({ ...prev, [memberId]: false }));
+      setVisibleByMember({});
       return;
     }
     if (!revealedByMember[memberId]) {
       const fetched = await fetchPrivateResult(memberId);
       if (!fetched) return;
     }
-    setVisibleByMember((prev) => ({ ...prev, [memberId]: true }));
+    setVisibleByMember({ [memberId]: true });
   };
 
   const handleReplayOpening = async () => {
@@ -432,7 +484,7 @@ export function ParticipantExperience({
     const memberId = activeMember.participantId;
     const name = revealedByMember[memberId] ?? (await fetchPrivateResult(memberId));
     if (!name) return;
-    setVisibleByMember((prev) => ({ ...prev, [memberId]: true }));
+    setVisibleByMember({ [memberId]: true });
     setStep("opening");
     atelierSound.playFullRevealSequence();
   };
@@ -449,20 +501,20 @@ export function ParticipantExperience({
     setStep("revealed");
   }, []);
 
-  // Graphics-independent safety guarantee: no WebGL slowdown can ever block the result
+  // Graphics-independent safety guarantee synced to snappy 2.35s choreography
   useEffect(() => {
     if (step !== "opening" && step !== "celebrating") return;
     const celebrationFailsafe =
       step === "opening"
         ? window.setTimeout(() => {
             setStep((prev) => (prev === "opening" ? "celebrating" : prev));
-          }, 2150)
+          }, 950)
         : null;
     const revealFailsafe = window.setTimeout(
       () => {
         setStep("revealed");
       },
-      step === "opening" ? 5200 : 3000
+      step === "opening" ? 2850 : 1900
     );
 
     return () => {
@@ -499,7 +551,8 @@ export function ParticipantExperience({
   const approvedMembers = members.filter((m) => m.approvalStatus === "APPROVED");
   const showFamilySwitcher =
     event.status === "RELEASED" &&
-    approvedMembers.length > 1 &&
+    members.length > 1 &&
+    approvedMembers.length >= 1 &&
     (step === "ready" || step === "revealed" || step === "waiting");
 
   return (
@@ -519,8 +572,8 @@ export function ParticipantExperience({
       <header className="relative z-20 mx-auto w-full max-w-xl space-y-3 pt-2">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <BrandMark className="shrink-0 text-champagne" size={24} />
-            <span className="truncate text-[10px] font-medium uppercase tracking-[0.22em] text-champagne/90">
+            <BrandMark className="shrink-0 text-champagne" size={26} />
+            <span className="truncate text-[11px] font-semibold uppercase tracking-[0.18em] text-champagne-light">
               {event.name}
             </span>
           </div>
@@ -530,9 +583,10 @@ export function ParticipantExperience({
               <button
                 type="button"
                 onClick={() => setSkipToken((n) => n + 1)}
-                className="atelier-ghost-btn min-h-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 text-[10px] uppercase tracking-[0.16em]"
+                className="atelier-ghost-btn inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[11px] font-semibold uppercase tracking-[0.12em]"
               >
-                Pular
+                <FastForwardIcon size={13} className="text-champagne" />
+                <span>Pular</span>
               </button>
             )}
             {(step === "ready" ||
@@ -543,9 +597,14 @@ export function ParticipantExperience({
                 type="button"
                 onClick={toggleSound}
                 aria-label={muted ? "Ativar som sutil" : "Silenciar som"}
-                className="atelier-ghost-btn min-h-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 text-[10px] uppercase tracking-[0.16em]"
+                className="atelier-ghost-btn inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[11px] font-semibold uppercase tracking-[0.12em]"
               >
-                {muted ? "Mudo" : "Som"}
+                {muted ? (
+                  <SoundOffIcon size={15} className="text-ivory/75" />
+                ) : (
+                  <SoundOnIcon size={15} className="text-champagne" />
+                )}
+                <span>{muted ? "Mudo" : "Som"}</span>
               </button>
             )}
           </div>
@@ -555,7 +614,7 @@ export function ParticipantExperience({
         {showFamilySwitcher && (
           <nav
             aria-label="Participantes neste aparelho"
-            className="flex items-center justify-center gap-1.5 overflow-x-auto pb-1"
+            className="flex items-center justify-center gap-2 overflow-x-auto pb-1"
           >
             {approvedMembers.map((m) => {
               const isSelected = m.participantId === activeMember?.participantId;
@@ -566,19 +625,29 @@ export function ParticipantExperience({
                   type="button"
                   data-testid={`member-tab-${m.participantId}`}
                   onClick={() => handleSelectMember(m)}
-                  className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[11px] tracking-wide transition ${
+                  className={`inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-xs font-semibold tracking-wide transition ${
                     isSelected
-                      ? "border-champagne bg-champagne/20 text-ivory"
-                      : "border-champagne/25 bg-emerald-dark/55 text-ivory/72 hover:border-champagne/50 hover:text-ivory"
+                      ? "border-champagne bg-champagne/22 text-ivory shadow-[0_6px_18px_rgba(0,0,0,0.28)]"
+                      : "border-champagne/30 bg-emerald-dark/70 text-ivory/80 hover:border-champagne/60 hover:text-ivory"
                   }`}
                 >
-                  {!m.hasOpened && (
+                  {m.isChild ? (
+                    <ChildStarIcon size={13} className="text-champagne-light" />
+                  ) : (
+                    !m.hasOpened && (
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full bg-champagne"
+                      />
+                    )
+                  )}
+                  <span>{label}</span>
+                  {m.isChild && !m.hasOpened && (
                     <span
                       aria-hidden="true"
                       className="h-1.5 w-1.5 rounded-full bg-champagne"
                     />
                   )}
-                  <span>{label}</span>
                 </button>
               );
             })}
@@ -586,52 +655,67 @@ export function ParticipantExperience({
         )}
       </header>
 
-      {/* Main Narrative Viewport */}
-      <div className="relative z-20 mx-auto flex w-full max-w-md flex-1 flex-col justify-between py-5">
-        <AnimatePresence initial={false}>
-          {/* ============ STATE 01: CONVITE ============ */}
+      {/* Main Narrative Viewport (strictly single-mounted active step — zero ghost stacking) */}
+      <div className="relative z-20 mx-auto flex w-full max-w-md flex-1 flex-col justify-between py-4">
+          {/* ============ STATE 01: CONVITE WITH VISUAL PREVIEW ============ */}
           {step === "invite" && (
             <motion.section
               key="invite"
-              initial={{ opacity: 0, y: 14 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
               className="my-auto flex flex-col items-center text-center"
             >
-              <p className="text-[10px] font-medium uppercase tracking-[0.3em] text-champagne">
-                Convite Privado · Amigo Secreto
+              {/* Framed Editorial Gift Preview */}
+              <div className="mb-6 w-full max-w-[260px] overflow-hidden rounded-2xl border border-champagne/35 bg-emerald-dark/65 p-1.5 shadow-[0_22px_48px_-14px_rgba(2,12,9,0.78)]">
+                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl">
+                  <Image
+                    src="/images/atelier-gift-preview.jpg"
+                    alt="Caixa de presente do Atelier Secreto"
+                    fill
+                    priority
+                    sizes="260px"
+                    className="object-cover"
+                  />
+                </div>
+              </div>
+
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-champagne">
+                <SparklesIcon size={13} />
+                <span>Convite Privado · Amigo Secreto</span>
               </p>
 
-              <h1 className="mt-4 font-serif text-4xl font-normal leading-[1.1] text-ivory sm:text-5xl">
+              <h1 className="mt-3 font-serif text-4xl font-medium leading-[1.1] text-ivory sm:text-5xl">
                 {event.name}
               </h1>
 
               {(event.eventDate || event.giftBudget) && (
-                <p className="mt-3 text-xs tracking-[0.06em] text-champagne-light/90">
+                <p className="mt-3 text-sm font-medium text-champagne-light">
                   {[event.eventDate, event.giftBudget].filter(Boolean).join(" · ")}
                 </p>
               )}
 
-              <HairlineDivider className="my-7" />
+              <HairlineDivider className="my-6" />
 
               {event.status === "OPEN" ? (
                 <>
-                  <p className="max-w-xs text-sm leading-relaxed text-ivory/75">
+                  <p className="max-w-xs text-sm leading-relaxed text-ivory/82">
                     Confirme seu nome para entrar no sorteio. Pais também podem
                     cadastrar seus filhos no mesmo acesso, se desejarem.
                   </p>
 
-                  <div className="mt-10 w-full space-y-4">
+                  <div className="mt-8 w-full space-y-3.5">
                     <button
                       type="button"
                       onClick={() => {
                         setErrorMsg(null);
                         setStep("register");
                       }}
-                      className="atelier-cta min-h-[54px] w-full cursor-pointer rounded-full px-6 text-xs font-semibold uppercase tracking-[0.18em]"
+                      className="atelier-cta inline-flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-xs font-bold uppercase tracking-[0.16em]"
                     >
-                      Participar do sorteio
+                      <GiftBoxIcon size={17} />
+                      <span>Participar do sorteio</span>
                     </button>
 
                     <button
@@ -640,30 +724,32 @@ export function ParticipantExperience({
                         setErrorMsg(null);
                         setStep("recover");
                       }}
-                      className="min-h-[44px] w-full cursor-pointer text-xs tracking-wide text-ivory/65 underline decoration-champagne/40 underline-offset-4 transition hover:text-ivory"
+                      className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 text-xs font-medium text-ivory/80 underline decoration-champagne/45 underline-offset-4 transition hover:text-ivory"
                     >
-                      Já me inscrevi · usar código secreto
+                      <KeyIcon size={14} className="text-champagne" />
+                      <span>Já me inscrevi · usar código secreto</span>
                     </button>
                   </div>
                 </>
               ) : (
                 <>
-                  <p className="max-w-xs text-sm leading-relaxed text-ivory/78">
-                    As inscrições já foram encerradas e o sorteio está liberado.
+                  <p className="max-w-xs text-sm leading-relaxed text-ivory/85">
+                    As inscrições foram encerradas e o sorteio está liberado.
                     Informe seu código secreto individual para restaurar seu
                     acesso neste aparelho.
                   </p>
 
-                  <div className="mt-10 w-full">
+                  <div className="mt-8 w-full">
                     <button
                       type="button"
                       onClick={() => {
                         setErrorMsg(null);
                         setStep("recover");
                       }}
-                      className="atelier-cta min-h-[54px] w-full cursor-pointer rounded-full px-6 text-xs font-semibold uppercase tracking-[0.16em]"
+                      className="atelier-cta inline-flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-xs font-bold uppercase tracking-[0.15em]"
                     >
-                      Usar meu código secreto
+                      <KeyIcon size={16} />
+                      <span>Usar meu código secreto</span>
                     </button>
                   </div>
                 </>
@@ -675,17 +761,17 @@ export function ParticipantExperience({
           {step === "register" && (
             <motion.section
               key="register"
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
               className="my-auto flex flex-col items-center text-center"
             >
-              <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-champagne">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-champagne">
                 Assinatura do Convite
               </p>
 
-              <h1 className="mt-3 font-serif text-3xl font-normal leading-tight text-ivory sm:text-4xl">
+              <h1 className="mt-2.5 font-serif text-3xl font-medium leading-tight text-ivory sm:text-4xl">
                 Como o grupo reconhece o seu nome?
               </h1>
 
@@ -704,19 +790,20 @@ export function ParticipantExperience({
                     value={nameInput}
                     onChange={(e) => setNameInput(e.target.value)}
                     placeholder="Ex.: Matheus Oliveira"
-                    className="atelier-underline-input w-full py-3 text-center font-serif text-3xl font-light text-ivory"
+                    className="atelier-underline-input w-full py-3 text-center font-serif text-3xl font-medium text-ivory"
                   />
-                  <p className="mt-2.5 text-[11px] leading-relaxed text-ivory/55">
+                  <p className="mt-2.5 text-xs leading-relaxed text-ivory/72">
                     Use sobrenome se houver nomes repetidos no grupo.
                   </p>
                 </div>
 
                 {/* Optional Children Registration */}
-                <div className="space-y-3 border-t border-champagne/18 pt-5">
+                <div className="space-y-3 border-t border-champagne/22 pt-5">
                   {childrenInputs.length > 0 && (
                     <div className="space-y-3">
-                      <p className="text-[10px] uppercase tracking-[0.22em] text-champagne/85">
-                        Filhos participantes (no seu mesmo acesso)
+                      <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-champagne-light">
+                        <ChildStarIcon size={13} />
+                        <span>Filhos participantes (no seu mesmo acesso)</span>
                       </p>
                       {childrenInputs.map((childVal, idx) => (
                         <div key={idx} className="flex items-center gap-2">
@@ -732,7 +819,7 @@ export function ParticipantExperience({
                               setChildrenInputs(next);
                             }}
                             placeholder={`Nome da criança ${idx + 1}`}
-                            className="atelier-underline-input flex-1 py-2 text-center font-serif text-xl text-ivory"
+                            className="atelier-underline-input flex-1 py-2 text-center font-serif text-xl font-medium text-ivory"
                           />
                           <button
                             type="button"
@@ -742,7 +829,7 @@ export function ParticipantExperience({
                                 prev.filter((_, i) => i !== idx)
                               )
                             }
-                            className="min-h-[40px] cursor-pointer px-2 text-[10px] uppercase tracking-[0.14em] text-[#E8A5B1]"
+                            className="min-h-[40px] cursor-pointer px-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#F2B5C0]"
                           >
                             Remover
                           </button>
@@ -755,17 +842,20 @@ export function ParticipantExperience({
                     <button
                       type="button"
                       onClick={() => setChildrenInputs((prev) => [...prev, ""])}
-                      className="min-h-[42px] cursor-pointer text-xs tracking-wide text-champagne-light/90 underline decoration-champagne/40 underline-offset-4 transition hover:text-champagne-light"
+                      className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 text-xs font-semibold text-champagne-light underline decoration-champagne/45 underline-offset-4 transition hover:text-ivory"
                     >
-                      {childrenInputs.length === 0
-                        ? "+ Cadastrar filho(a) junto comigo (opcional)"
-                        : "+ Adicionar outro filho(a)"}
+                      <PlusIcon size={14} />
+                      <span>
+                        {childrenInputs.length === 0
+                          ? "Cadastrar filho(a) junto comigo (opcional)"
+                          : "Adicionar outro filho(a)"}
+                      </span>
                     </button>
                   )}
                 </div>
 
                 {errorMsg && (
-                  <p role="alert" className="text-xs leading-relaxed text-[#F5BFC9]">
+                  <p role="alert" className="text-sm font-medium text-[#F5BFC9]">
                     {errorMsg}
                   </p>
                 )}
@@ -774,11 +864,14 @@ export function ParticipantExperience({
                   <button
                     type="submit"
                     disabled={submitting || nameInput.trim().length < 2}
-                    className="atelier-cta min-h-[54px] w-full cursor-pointer rounded-full px-6 text-xs font-semibold uppercase tracking-[0.18em]"
+                    className="atelier-cta inline-flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-xs font-bold uppercase tracking-[0.16em]"
                   >
-                    {submitting
-                      ? "Criando acesso privado..."
-                      : "Confirmar minha presença"}
+                    <CheckIcon size={16} />
+                    <span>
+                      {submitting
+                        ? "Criando acesso privado..."
+                        : "Confirmar minha presença"}
+                    </span>
                   </button>
 
                   <button
@@ -787,7 +880,7 @@ export function ParticipantExperience({
                       setErrorMsg(null);
                       setStep("invite");
                     }}
-                    className="min-h-[44px] w-full cursor-pointer text-xs uppercase tracking-[0.16em] text-ivory/60 hover:text-ivory"
+                    className="min-h-[44px] w-full cursor-pointer text-xs font-semibold uppercase tracking-[0.14em] text-ivory/72 hover:text-ivory"
                   >
                     Voltar
                   </button>
@@ -800,26 +893,30 @@ export function ParticipantExperience({
           {step === "recover" && (
             <motion.section
               key="recover"
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
               className="my-auto flex flex-col items-center text-center"
             >
-              <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-champagne">
+              <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-full border border-champagne/40 bg-champagne/12 text-champagne-light">
+                <KeyIcon size={20} />
+              </div>
+
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-champagne">
                 Chave Pessoal
               </p>
 
-              <h1 className="mt-3 font-serif text-3xl font-normal leading-tight text-ivory sm:text-4xl">
+              <h1 className="mt-2.5 font-serif text-3xl font-medium leading-tight text-ivory sm:text-4xl">
                 Recupere seu acesso privado
               </h1>
 
-              <p className="mt-3 max-w-xs text-xs leading-relaxed text-ivory/68">
+              <p className="mt-3 max-w-xs text-sm leading-relaxed text-ivory/78">
                 Digite o código secreto de 16 caracteres que você recebeu ao se
                 inscrever.
               </p>
 
-              <form onSubmit={handleRecover} className="mt-9 w-full space-y-6">
+              <form onSubmit={handleRecover} className="mt-8 w-full space-y-6">
                 <div>
                   <label htmlFor="recovery-code" className="sr-only">
                     Código secreto de recuperação
@@ -837,23 +934,26 @@ export function ParticipantExperience({
                       setRecoveryInput(formatRecoveryInput(e.target.value))
                     }
                     placeholder="XXXX-XXXX-XXXX-XXXX"
-                    className="atelier-underline-input w-full py-3 text-center font-mono text-lg tracking-[0.16em] text-champagne-light"
+                    className="atelier-underline-input w-full py-3 text-center font-mono text-lg font-semibold tracking-[0.16em] text-champagne-light"
                   />
                 </div>
 
                 {errorMsg && (
-                  <p role="alert" className="text-xs leading-relaxed text-[#F5BFC9]">
+                  <p role="alert" className="text-sm font-medium text-[#F5BFC9]">
                     {errorMsg}
                   </p>
                 )}
 
-                <div className="space-y-3 pt-2">
+                <div className="space-y-3 pt-1">
                   <button
                     type="submit"
                     disabled={submitting || recoveryInput.replace(/-/g, "").length < 16}
-                    className="atelier-cta min-h-[54px] w-full cursor-pointer rounded-full px-6 text-xs font-semibold uppercase tracking-[0.18em]"
+                    className="atelier-cta inline-flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-xs font-bold uppercase tracking-[0.16em]"
                   >
-                    {submitting ? "Verificando código..." : "Restaurar meu acesso"}
+                    <ShieldLockIcon size={16} />
+                    <span>
+                      {submitting ? "Verificando código..." : "Restaurar meu acesso"}
+                    </span>
                   </button>
 
                   <button
@@ -862,7 +962,7 @@ export function ParticipantExperience({
                       setErrorMsg(null);
                       setStep("invite");
                     }}
-                    className="min-h-[44px] w-full cursor-pointer text-xs uppercase tracking-[0.16em] text-ivory/60 hover:text-ivory"
+                    className="min-h-[44px] w-full cursor-pointer text-xs font-semibold uppercase tracking-[0.14em] text-ivory/72 hover:text-ivory"
                   >
                     Voltar
                   </button>
@@ -875,30 +975,33 @@ export function ParticipantExperience({
           {step === "confirm" && oneTimeRecoveryCode && participant && (
             <motion.section
               key="confirm"
-              initial={{ opacity: 0, scale: 0.97, y: 16 }}
+              initial={{ opacity: 0, scale: 0.97, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
               className="my-auto flex flex-col items-center text-center"
             >
-              <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-champagne">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-champagne">
                 Inscrição Registrada
               </p>
 
-              <h1 className="mt-2 font-serif text-3xl font-normal text-ivory sm:text-4xl">
+              <h1 className="mt-2 font-serif text-3xl font-medium text-ivory sm:text-4xl">
                 Guarde seu código secreto, {activeFirstName}.
               </h1>
 
-              {/* Tactile Cotton Stationery Card */}
-              <div className="atelier-paper mt-6 w-full rounded-2xl p-3">
-                <div className="rounded-xl border border-champagne/55 px-5 py-6">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-deep/65">
-                    Código Individual de Recuperação
+              {/* Tactile Cotton Stationery Card with Gold Filigree Corners */}
+              <div className="atelier-paper relative mt-6 w-full rounded-2xl p-3">
+                <div className="relative rounded-xl border border-champagne/60 px-5 py-6">
+                  <KeepsakeCornerFiligree />
+
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-deep/75">
+                    <KeyIcon size={14} />
+                    <span>Código Individual de Recuperação</span>
                   </p>
 
                   <p
                     data-testid="recovery-code-display"
-                    className="mt-4 select-all font-mono text-lg font-medium tracking-[0.12em] text-emerald-deep sm:text-xl"
+                    className="mt-4 select-all font-mono text-lg font-semibold tracking-[0.12em] text-emerald-deep sm:text-xl"
                   >
                     {oneTimeRecoveryCode}
                   </p>
@@ -906,13 +1009,14 @@ export function ParticipantExperience({
                   <button
                     type="button"
                     onClick={handleCopyRecoveryCode}
-                    className="mt-5 inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-full border border-emerald-deep/25 px-5 text-[11px] font-medium uppercase tracking-[0.16em] text-emerald-deep transition hover:border-emerald-deep/60 hover:bg-emerald-deep/5"
+                    className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full border border-emerald-deep/30 bg-emerald-deep/5 px-5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-deep transition hover:border-emerald-deep/65 hover:bg-emerald-deep/10"
                   >
-                    {copiedCode ? "Código copiado" : "Copiar código"}
+                    {copiedCode ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
+                    <span>{copiedCode ? "Código copiado" : "Copiar código"}</span>
                   </button>
 
                   {participant.children.length > 0 && (
-                    <p className="mt-4 text-[11px] font-medium text-emerald-deep/85">
+                    <p className="mt-4 text-xs font-semibold text-emerald-deep/90">
                       Cadastrados neste acesso: {participant.participantName}
                       {participant.children
                         .map((c) => `, ${c.participantName}`)
@@ -921,7 +1025,7 @@ export function ParticipantExperience({
                     </p>
                   )}
 
-                  <p className="mt-4 text-[11px] leading-relaxed text-emerald-deep/75">
+                  <p className="mt-4 text-xs leading-relaxed text-emerald-deep/80">
                     Este código é exibido <strong>apenas uma vez</strong>. Ele
                     permite recuperar seu acesso caso troque de celular. Nunca o
                     compartilhe com ninguém.
@@ -930,7 +1034,7 @@ export function ParticipantExperience({
               </div>
 
               {errorMsg && (
-                <p role="alert" className="mt-3 text-xs text-[#F5BFC9]">
+                <p role="alert" className="mt-3 text-sm font-medium text-[#F5BFC9]">
                   {errorMsg}
                 </p>
               )}
@@ -941,9 +1045,10 @@ export function ParticipantExperience({
                   setOneTimeRecoveryCode(null);
                   setStep("waiting");
                 }}
-                className="atelier-cta mt-7 min-h-[54px] w-full cursor-pointer rounded-full px-6 text-xs font-semibold uppercase tracking-[0.16em]"
+                className="atelier-cta mt-6 inline-flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-xs font-bold uppercase tracking-[0.15em]"
               >
-                Guardei meu código · continuar
+                <CheckIcon size={16} />
+                <span>Guardei meu código · continuar</span>
               </button>
             </motion.section>
           )}
@@ -955,11 +1060,11 @@ export function ParticipantExperience({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.45 }}
+              transition={{ duration: 0.4 }}
               className="flex flex-1 flex-col justify-between text-center"
             >
               <div className="pt-2">
-                <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-champagne">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-champagne atelier-text-legible">
                   {event.status === "RELEASED" &&
                   activeMember.approvalStatus !== "APPROVED"
                     ? "Inscrições Encerradas"
@@ -967,13 +1072,16 @@ export function ParticipantExperience({
                     ? "Presença Confirmada"
                     : "Sala de Espera"}
                 </p>
-                <h1 className="mt-2 font-serif text-4xl font-normal text-ivory">
+                <h1 className="mt-2 font-serif text-4xl font-medium text-ivory atelier-text-legible">
                   Olá, {activeFirstName}.
                 </h1>
                 {participant.children.length > 0 && (
-                  <p className="mt-1.5 text-[11px] text-champagne-light/85">
-                    Crianças neste acesso:{" "}
-                    {participant.children.map((c) => c.participantName).join(", ")}
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-champagne-light atelier-text-legible">
+                    <ChildStarIcon size={13} />
+                    <span>
+                      Crianças neste acesso:{" "}
+                      {participant.children.map((c) => c.participantName).join(", ")}
+                    </span>
                   </p>
                 )}
               </div>
@@ -984,36 +1092,36 @@ export function ParticipantExperience({
               <div className="space-y-3 pb-2">
                 {event.status === "RELEASED" &&
                 activeMember.approvalStatus !== "APPROVED" ? (
-                  <p className="mx-auto max-w-xs text-sm leading-relaxed text-ivory/78">
+                  <p className="mx-auto max-w-xs text-sm leading-relaxed text-ivory/85">
                     O sorteio foi liberado sem incluir esta inscrição na lista
                     aprovada. Fale com o organizador caso isso tenha sido um
                     engano.
                   </p>
                 ) : activeMember.approvalStatus === "APPROVED" ? (
                   <>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-champagne/30 bg-emerald-dark/60 px-4 py-1.5 text-[11px] tracking-wide text-champagne-light">
-                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-champagne" />
+                    <div className="inline-flex items-center gap-2 rounded-full border border-champagne/40 bg-emerald-dark/75 px-4 py-2 text-xs font-semibold text-champagne-light backdrop-blur-md">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-champagne" />
                       Aguardando liberação do sorteio
                     </div>
-                    <p className="mx-auto max-w-xs text-xs leading-relaxed text-ivory/68">
-                      Sua participação foi confirmada pelo organizador. Assim que
-                      o sorteio for liberado, seu presente estará pronto aqui.
+                    <p className="mx-auto max-w-xs text-xs leading-relaxed text-ivory/80 atelier-text-legible">
+                      Sua participação foi confirmada. Quando o organizador
+                      liberar o sorteio, abra este link e seu presente estará
+                      pronto aqui.
                     </p>
                   </>
                 ) : (
                   <>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-champagne/25 bg-emerald-dark/60 px-4 py-1.5 text-[11px] tracking-wide text-ivory/85">
-                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-champagne" />
+                    <div className="inline-flex items-center gap-2 rounded-full border border-champagne/35 bg-emerald-dark/75 px-4 py-2 text-xs font-semibold text-ivory backdrop-blur-md">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-champagne" />
                       Aguardando aprovação do organizador
                     </div>
-                    <p className="mx-auto max-w-xs text-xs leading-relaxed text-ivory/65">
+                    <p className="mx-auto max-w-xs text-xs leading-relaxed text-ivory/80 atelier-text-legible">
                       Assim que o organizador conferir seu nome e liberar o
-                      evento, esta tela será atualizada automaticamente.
+                      sorteio, esta tela será atualizada automaticamente.
                     </p>
                   </>
                 )}
 
-                {/* Allow adding a child from waiting room while registrations remain OPEN */}
                 {event.status === "OPEN" &&
                   participant.children.length < MAX_CHILDREN && (
                     <div className="pt-2">
@@ -1024,14 +1132,15 @@ export function ParticipantExperience({
                             setErrorMsg(null);
                             setAddingChildInWait(true);
                           }}
-                          className="min-h-[40px] cursor-pointer text-[11px] tracking-wide text-champagne-light/90 underline decoration-champagne/40 underline-offset-4 hover:text-champagne-light"
+                          className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 text-xs font-semibold text-champagne-light underline decoration-champagne/45 underline-offset-4 hover:text-ivory"
                         >
-                          + Cadastrar filho(a) neste acesso
+                          <PlusIcon size={14} />
+                          <span>Cadastrar filho(a) neste acesso</span>
                         </button>
                       ) : (
                         <form
                           onSubmit={handleAddChildInWaiting}
-                          className="mx-auto mt-2 max-w-xs space-y-2.5 rounded-xl border border-champagne/25 bg-emerald-dark/80 p-3.5 backdrop-blur-md"
+                          className="mx-auto mt-2 max-w-xs space-y-3 rounded-xl border border-champagne/35 bg-emerald-dark/88 p-4 backdrop-blur-md"
                         >
                           <input
                             type="text"
@@ -1041,10 +1150,10 @@ export function ParticipantExperience({
                             value={waitChildName}
                             onChange={(e) => setWaitChildName(e.target.value)}
                             placeholder="Nome da criança"
-                            className="atelier-underline-input w-full py-1.5 text-center font-serif text-lg text-ivory"
+                            className="atelier-underline-input w-full py-1.5 text-center font-serif text-xl font-medium text-ivory"
                           />
                           {errorMsg && (
-                            <p role="alert" className="text-[11px] text-[#F5BFC9]">
+                            <p role="alert" className="text-xs font-medium text-[#F5BFC9]">
                               {errorMsg}
                             </p>
                           )}
@@ -1052,7 +1161,7 @@ export function ParticipantExperience({
                             <button
                               type="submit"
                               disabled={submitting || waitChildName.trim().length < 2}
-                              className="atelier-cta min-h-[38px] cursor-pointer rounded-full px-4 text-[10px] font-semibold uppercase tracking-[0.14em]"
+                              className="atelier-cta min-h-[40px] cursor-pointer rounded-full px-5 text-xs font-bold uppercase tracking-[0.12em]"
                             >
                               {submitting ? "Salvando..." : "Adicionar"}
                             </button>
@@ -1063,7 +1172,7 @@ export function ParticipantExperience({
                                 setWaitChildName("");
                                 setErrorMsg(null);
                               }}
-                              className="min-h-[38px] cursor-pointer px-3 text-[10px] uppercase tracking-[0.14em] text-ivory/65"
+                              className="min-h-[40px] cursor-pointer px-3 text-xs font-semibold uppercase tracking-[0.12em] text-ivory/75"
                             >
                               Cancelar
                             </button>
@@ -1082,30 +1191,33 @@ export function ParticipantExperience({
               key={`ready-${activeMember.participantId}`}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-1 flex-col justify-between text-center"
             >
               <div className="pt-1">
-                <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-champagne">
-                  {activeMember.isChild
-                    ? "Presente Infantil Pronto"
-                    : "Seu Presente Está Pronto"}
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-champagne atelier-text-legible">
+                  <SparklesIcon size={13} />
+                  <span>
+                    {activeMember.isChild
+                      ? "Presente Infantil Pronto"
+                      : "Seu Presente Está Pronto"}
+                  </span>
                 </p>
-                <h1 className="mt-2 font-serif text-4xl font-normal leading-[1.12] text-ivory sm:text-5xl">
+                <h1 className="mt-2 font-serif text-4xl font-medium leading-[1.1] text-ivory atelier-text-legible sm:text-5xl">
                   Olá, {activeFirstName}!
                 </h1>
-                <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-ivory/80">
+                <p className="mx-auto mt-2.5 max-w-xs text-sm font-normal leading-relaxed text-ivory/88 atelier-text-legible">
                   Chegou a hora de descobrir seu amigo secreto.
                 </p>
               </div>
 
-              {/* Clean central focal space for the floating 3D Gift Box */}
+              {/* Unobstructed focal center for the luxury 3D Gift Box */}
               <div className="my-auto h-56 sm:h-68" aria-hidden="true" />
 
               <div className="space-y-3 pb-1">
                 {errorMsg && (
-                  <p role="alert" className="text-xs text-[#F5BFC9]">
+                  <p role="alert" className="text-sm font-medium text-[#F5BFC9]">
                     {errorMsg}
                   </p>
                 )}
@@ -1115,16 +1227,21 @@ export function ParticipantExperience({
                   disabled={loadingReveal}
                   onClick={handleStartReveal}
                   data-testid="draw-cta-button"
-                  className="atelier-cta min-h-[56px] w-full cursor-pointer rounded-full px-7 text-xs font-semibold uppercase tracking-[0.18em]"
+                  className="atelier-cta inline-flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-xs font-bold uppercase tracking-[0.11em] sm:tracking-[0.15em]"
                 >
-                  {loadingReveal
-                    ? "Preparando abertura..."
-                    : "Sortear meu amigo secreto"}
+                  <GiftBoxIcon size={18} />
+                  <span>
+                    {loadingReveal
+                      ? "Preparando abertura..."
+                      : "Sortear meu amigo secreto"}
+                  </span>
                 </button>
 
-                <p className="text-[11px] tracking-wide text-ivory/55">
-                  Revelação confidencial · certifique-se de que ninguém está
-                  olhando sua tela
+                <p className="inline-flex items-start justify-center gap-1.5 text-xs text-ivory/78 atelier-text-legible">
+                  <ShieldLockIcon size={14} className="mt-0.5 shrink-0 text-champagne" />
+                  <span>
+                    Revelação privada · certifique-se de que ninguém está olhando
+                  </span>
                 </p>
               </div>
             </motion.section>
@@ -1137,14 +1254,17 @@ export function ParticipantExperience({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.25 }}
               className="flex flex-1 flex-col items-center justify-end pb-4 text-center"
               aria-live="polite"
             >
-              <p className="text-[11px] uppercase tracking-[0.28em] text-champagne-light/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]">
-                {step === "opening"
-                  ? "Abrindo seu presente..."
-                  : "Revelando seu segredo..."}
+              <p className="inline-flex items-center gap-2 rounded-full border border-champagne/35 bg-emerald-dark/70 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-champagne-light backdrop-blur-md">
+                <SparklesIcon size={14} />
+                <span>
+                  {step === "opening"
+                    ? "Abrindo seu presente..."
+                    : "Revelando seu segredo..."}
+                </span>
               </p>
             </motion.section>
           )}
@@ -1153,34 +1273,37 @@ export function ParticipantExperience({
           {step === "revealed" && activeMember && (
             <motion.section
               key={`revealed-${activeMember.participantId}`}
-              initial={{ opacity: 0, y: 24, scale: 0.96 }}
+              initial={{ opacity: 0, y: 30, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
               className="my-auto flex flex-col items-center text-center"
             >
-              <p className="text-[10px] font-medium uppercase tracking-[0.3em] text-champagne drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]">
-                Segredo de {activeFirstName}
+              <p className="inline-flex items-center gap-1.5 rounded-full border border-champagne/35 bg-emerald-dark/75 px-4 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-champagne-light backdrop-blur-md">
+                <ShieldLockIcon size={13} />
+                <span>Segredo de {activeFirstName}</span>
               </p>
 
-              {/* Cotton Letterpress Keepsake Card */}
-              <div className="atelier-paper mt-4 w-full rounded-2xl p-3">
-                <div className="rounded-xl border border-champagne/55 px-6 py-8 sm:py-10">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-emerald-deep/60">
+              {/* Heavyweight Cotton Letterpress Keepsake Card with Gold Corner Filigree */}
+              <div className="atelier-paper relative mt-4 w-full rounded-2xl p-3">
+                <div className="relative rounded-xl border border-champagne/65 px-6 py-8 sm:py-10">
+                  <KeepsakeCornerFiligree />
+
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-deep/70">
                     {activeNameVisible && activeRecipientName
                       ? `${activeFirstName} vai presentear`
                       : `Olá, ${activeFirstName}`}
                   </p>
 
-                  <div className="my-5 flex min-h-[64px] items-center justify-center">
+                  <div className="my-5 flex min-h-[68px] items-center justify-center">
                     {activeNameVisible && activeRecipientName ? (
                       <motion.p
                         key="visible-name"
                         data-testid="revealed-recipient-name"
-                        initial={{ opacity: 0, filter: "blur(6px)", y: 6 }}
-                        animate={{ opacity: 1, filter: "blur(0px)", y: 0 }}
-                        transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-                        className="font-serif text-4xl font-medium leading-[1.08] tracking-tight text-emerald-deep sm:text-5xl"
+                        initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                        className="font-serif text-4xl font-semibold leading-[1.08] tracking-tight text-emerald-deep sm:text-5xl"
                       >
                         {activeRecipientName}
                       </motion.p>
@@ -1189,16 +1312,16 @@ export function ParticipantExperience({
                         key="veiled-name"
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        transition={{ duration: 0.22 }}
+                        transition={{ duration: 0.2 }}
                         className="space-y-1.5"
                       >
                         <p
                           data-testid="veiled-recipient-placeholder"
-                          className="font-serif text-2xl tracking-[0.3em] text-emerald-deep/45"
+                          className="font-serif text-2xl font-semibold tracking-[0.3em] text-emerald-deep/45"
                         >
                           • • • • • •
                         </p>
-                        <p className="text-xs text-emerald-deep/62">
+                        <p className="text-xs font-medium text-emerald-deep/72">
                           Nome ocultado para sua privacidade
                         </p>
                       </motion.div>
@@ -1207,14 +1330,14 @@ export function ParticipantExperience({
 
                   <HairlineDivider className="my-5" />
 
-                  <p className="mx-auto max-w-xs text-xs leading-relaxed text-emerald-deep/80">
+                  <p className="mx-auto max-w-xs text-xs font-medium leading-relaxed text-emerald-deep/85">
                     {activeNameVisible && activeRecipientName
                       ? "Que alegria celebrar este momento! Escolha algo com carinho e mantenha o segredo intacto até a entrega."
                       : "Seu sorteio já foi realizado e permanece sempre o mesmo. Toque abaixo quando estiver em um local reservado."}
                   </p>
 
                   {(event.eventDate || event.giftBudget) && (
-                    <p className="mt-4 text-[11px] font-medium tracking-wide text-emerald-deep/70">
+                    <p className="mt-4 inline-block rounded-full border border-emerald-deep/20 bg-emerald-deep/6 px-3.5 py-1 text-xs font-semibold text-emerald-deep/85">
                       {[event.eventDate, event.giftBudget]
                         .filter(Boolean)
                         .join(" · ")}
@@ -1224,7 +1347,7 @@ export function ParticipantExperience({
               </div>
 
               {errorMsg && (
-                <p role="alert" className="mt-3 text-xs text-[#F5BFC9]">
+                <p role="alert" className="mt-3 text-sm font-medium text-[#F5BFC9]">
                   {errorMsg}
                 </p>
               )}
@@ -1238,34 +1361,43 @@ export function ParticipantExperience({
                   data-testid="toggle-visibility-button"
                   className={
                     activeNameVisible
-                      ? "atelier-ghost-btn min-h-[52px] w-full cursor-pointer rounded-full px-6 text-xs font-medium uppercase tracking-[0.18em]"
-                      : "atelier-cta min-h-[52px] w-full cursor-pointer rounded-full px-6 text-xs font-semibold uppercase tracking-[0.18em]"
+                      ? "atelier-ghost-btn inline-flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-xs font-semibold uppercase tracking-[0.16em]"
+                      : "atelier-cta inline-flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-xs font-bold uppercase tracking-[0.16em]"
                   }
                 >
-                  {loadingReveal
-                    ? "Consultando..."
-                    : activeNameVisible
-                    ? "Ocultar nome"
-                    : "Revelar novamente"}
+                  {activeNameVisible ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
+                  <span>
+                    {loadingReveal
+                      ? "Consultando..."
+                      : activeNameVisible
+                      ? "Ocultar nome"
+                      : "Revelar novamente"}
+                  </span>
                 </button>
 
                 <button
                   type="button"
                   disabled={loadingReveal}
                   onClick={handleReplayOpening}
-                  className="min-h-[44px] w-full cursor-pointer text-[11px] uppercase tracking-[0.18em] text-ivory/80 drop-shadow-[0_2px_10px_rgba(4,16,12,0.9)] transition hover:text-champagne-light"
+                  className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-champagne/22 bg-emerald-dark/72 px-5 text-xs font-semibold uppercase tracking-[0.14em] text-ivory/92 backdrop-blur-md transition hover:border-champagne/55 hover:text-champagne-light"
                 >
-                  Rever abertura do presente
+                  <ReplayIcon size={14} className="text-champagne" />
+                  <span>Rever abertura do presente</span>
                 </button>
               </div>
             </motion.section>
           )}
-        </AnimatePresence>
       </div>
 
-      {/* Subtle Footer Spacer / Confidentiality Cue */}
+      {/* Subtle Footer Cue with guaranteed contrast over live WebGL */}
       <footer className="relative z-20 mx-auto w-full max-w-md pt-1 text-center">
-        <p className="text-[10px] tracking-[0.16em] text-ivory/45 drop-shadow-[0_1px_6px_rgba(4,16,12,0.85)]">
+        <p
+          className={`inline-block text-[11px] font-medium tracking-[0.12em] text-ivory/75 ${
+            step === "revealed"
+              ? "rounded-full bg-emerald-dark/70 px-3.5 py-1 backdrop-blur-sm"
+              : "atelier-text-legible"
+          }`}
+        >
           O segredo é a magia · acesso privado
         </p>
       </footer>

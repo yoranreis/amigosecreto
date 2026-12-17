@@ -71,8 +71,8 @@ function detectWebGLTier(): 0 | 1 | 2 {
 
     const cores = navigator.hardwareConcurrency || 4;
     const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory || 4;
-    const isNarrowMobile = window.innerWidth < 460;
-    if (cores <= 4 || mem <= 2 || isNarrowMobile) {
+    // Keep modern phones on full Tier 2 (AA + crisp shadows); only downgrade genuinely low-memory devices
+    if (cores <= 2 || mem <= 2) {
       return 1;
     }
     return 2;

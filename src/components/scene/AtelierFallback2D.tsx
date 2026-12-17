@@ -45,9 +45,9 @@ export function AtelierFallback2D({
       return () => window.clearTimeout(t1);
     }
 
-    const t1 = window.setTimeout(() => onEnterCelebration(), 1600);
-    const t2 = window.setTimeout(() => onRevealCard(), 2800);
-    const t3 = window.setTimeout(() => onSequenceComplete(), 3800);
+    const t1 = window.setTimeout(() => onEnterCelebration(), 750);
+    const t2 = window.setTimeout(() => onRevealCard(), 1800);
+    const t3 = window.setTimeout(() => onSequenceComplete(), 2350);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);

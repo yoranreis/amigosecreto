@@ -252,6 +252,9 @@ export async function authenticateParticipantBySession(
   const meta = parseMeta(rawMeta);
   if (!meta || !rawParticipant) return null;
 
+  // Refresh session key TTL to stay aligned with event lifetime
+  await redis.expire(REDIS_KEYS.eventSession(slug, sessionHash), meta.ttlSeconds);
+
   const participant = JSON.parse(rawParticipant) as ParticipantRecord;
   return { meta, participant };
 }

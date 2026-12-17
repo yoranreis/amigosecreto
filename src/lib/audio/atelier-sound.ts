@@ -172,10 +172,10 @@ class AtelierSoundEngine {
   playFullRevealSequence(): void {
     if (this.muted) return;
     this.playTouchCue();
-    this.playPaperRustle(0.28);
-    this.playBoxOpen(0.95);
-    this.playCelebrationSparkle(2.15);
-    this.playRevealChord(3.55);
+    this.playPaperRustle(0.06);
+    this.playBoxOpen(0.42);
+    this.playCelebrationSparkle(0.76);
+    this.playRevealChord(1.82);
   }
 }
 

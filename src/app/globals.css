@@ -1,18 +1,19 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: dark;
   --atelier-emerald-deep: #0B2921;
   --atelier-emerald-mid: #133C31;
   --atelier-emerald-dark: #061813;
   --atelier-wine: #8C2639;
   --atelier-wine-deep: #631827;
-  --atelier-champagne: #D4B477;
-  --atelier-champagne-light: #EED7A8;
-  --atelier-champagne-dim: #997D4A;
-  --atelier-ivory: #F5EFE6;
-  --atelier-ivory-warm: #E9DFCE;
+  --atelier-champagne: #D8B97E;
+  --atelier-champagne-light: #F2DCAE;
+  --atelier-champagne-dim: #A68852;
+  --atelier-ivory: #F7F1E7;
+  --atelier-ivory-warm: #EBE1D1;
   --atelier-graphite: #151515;
-  --atelier-ink-muted: #42534C;
+  --atelier-ink-muted: #3A4B44;
 }
 
 @theme inline {
@@ -26,7 +27,7 @@
   --color-ivory: var(--atelier-ivory);
   --color-graphite: var(--atelier-graphite);
 
-  --font-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-serif: var(--font-fraunces), "Fraunces", Georgia, serif;
   --font-sans: var(--font-jakarta), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -37,59 +38,61 @@ body {
   color: var(--atelier-ivory);
   min-height: 100%;
   overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
+  font-kerning: normal;
 }
 
 /* Signature atmospheric emerald velvet backdrop */
 .atelier-stage {
   background-color: var(--atelier-emerald-deep);
   background-image:
-    radial-gradient(ellipse 80% 55% at 50% 34%, rgba(24, 78, 63, 0.56) 0%, rgba(11, 41, 33, 0.2) 56%, rgba(6, 24, 19, 0.92) 100%),
-    radial-gradient(circle at 50% 100%, rgba(212, 180, 119, 0.08) 0%, transparent 55%);
+    radial-gradient(ellipse 82% 58% at 50% 30%, rgba(25, 82, 66, 0.56) 0%, rgba(11, 41, 33, 0.24) 56%, rgba(6, 22, 18, 0.94) 100%),
+    radial-gradient(circle at 50% 100%, rgba(216, 185, 126, 0.08) 0%, transparent 52%);
 }
 
-/* Fine tactile cotton paper grain overlay */
+/* Ultra-subtle soft-light velvet sheen — zero monochrome noise fringes behind Windows ClearType fonts */
 .atelier-grain {
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='atelierNoise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23atelierNoise)' opacity='0.045'/%3E%3C/svg%3E");
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(242, 220, 174, 0.045) 0%, transparent 45%),
+    radial-gradient(circle at 80% 82%, rgba(140, 38, 57, 0.06) 0%, transparent 48%);
+  mix-blend-mode: soft-light;
 }
 
-/* Tactile heavyweight cotton stationery surface for keepsake & letterpress cards */
+/* Tactile heavyweight cotton stationery surface for keepsake & recovery cards */
 .atelier-paper {
   background-color: var(--atelier-ivory);
   background-image:
-    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.55) 0%, transparent 60%),
-    linear-gradient(180deg, #F7F2EA 0%, #F1E8DA 100%);
+    radial-gradient(circle at 18% 10%, rgba(255, 255, 255, 0.65) 0%, transparent 62%),
+    linear-gradient(180deg, #FBF7F0 0%, #F2E9DB 100%);
   color: var(--atelier-emerald-deep);
   box-shadow:
-    0 32px 72px -18px rgba(4, 16, 12, 0.72),
-    0 12px 24px -8px rgba(4, 16, 12, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    0 34px 76px -18px rgba(3, 14, 11, 0.78),
+    0 12px 26px -8px rgba(3, 14, 11, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 /* Editorial brushed champagne primary action */
 .atelier-cta {
-  background: linear-gradient(135deg, #E1C791 0%, #D4B477 48%, #C09C5B 100%);
+  background: linear-gradient(135deg, #E8CF9C 0%, #D8B97E 50%, #C4A05E 100%);
   color: #09211A;
   box-shadow:
-    0 12px 30px -10px rgba(212, 180, 119, 0.45),
-    inset 0 1px 0 rgba(255, 247, 229, 0.65);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 240ms ease;
+    0 14px 32px -10px rgba(216, 185, 126, 0.46),
+    inset 0 1px 0 rgba(255, 249, 236, 0.72);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 220ms ease;
 }
 
 .atelier-cta:hover:not(:disabled) {
   transform: translateY(-1px);
   box-shadow:
-    0 18px 36px -10px rgba(212, 180, 119, 0.58),
-    inset 0 1px 0 rgba(255, 247, 229, 0.8);
+    0 20px 38px -10px rgba(216, 185, 126, 0.62),
+    inset 0 1px 0 rgba(255, 249, 236, 0.85);
   filter: brightness(1.03);
 }
 
 .atelier-cta:active:not(:disabled) {
-  transform: translateY(0.5px) scale(0.99);
+  transform: translateY(0.5px) scale(0.985);
 }
 
 .atelier-cta:disabled {
@@ -97,42 +100,54 @@ body {
   cursor: not-allowed;
 }
 
-/* Understated hairline secondary action */
+/* Crisp frosted secondary action with high contrast over 3D scenes */
 .atelier-ghost-btn {
-  border: 1px solid rgba(212, 180, 119, 0.42);
+  border: 1px solid rgba(216, 185, 126, 0.48);
   color: var(--atelier-ivory);
-  background: rgba(7, 26, 20, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition: border-color 220ms ease, background-color 220ms ease, color 220ms ease;
+  background: rgba(7, 26, 20, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: border-color 200ms ease, background-color 200ms ease, color 200ms ease;
 }
 
 .atelier-ghost-btn:hover:not(:disabled) {
-  border-color: rgba(212, 180, 119, 0.72);
-  background: rgba(212, 180, 119, 0.12);
+  border-color: rgba(242, 220, 174, 0.85);
+  background: rgba(216, 185, 126, 0.16);
 }
 
-/* Signature calligraphy underline input (anti-form aesthetic) */
+/* Signature calligraphy underline input */
 .atelier-underline-input {
   background: transparent;
   border: 0;
-  border-bottom: 1px solid rgba(212, 180, 119, 0.42);
+  border-bottom: 1.5px solid rgba(216, 185, 126, 0.46);
   color: var(--atelier-ivory);
-  transition: border-color 240ms ease;
+  transition: border-color 220ms ease;
 }
 
 .atelier-underline-input:focus {
   outline: none;
-  border-bottom-color: var(--atelier-champagne);
+  border-bottom-color: var(--atelier-champagne-light);
 }
 
 .atelier-underline-input::placeholder {
-  color: rgba(245, 239, 230, 0.34);
+  color: rgba(247, 241, 231, 0.42);
+}
+
+/* Native dark select styling for Windows & macOS */
+.atelier-select {
+  color-scheme: dark;
+  background-color: rgba(7, 26, 20, 0.82);
+  color: var(--atelier-ivory);
+}
+
+.atelier-select option {
+  background-color: #0B2921;
+  color: #F7F1E7;
 }
 
 /* Accessible focus ring matching palette */
 :focus-visible {
-  outline: 2px solid var(--atelier-champagne);
+  outline: 2px solid var(--atelier-champagne-light);
   outline-offset: 3px;
 }
 
@@ -145,9 +160,13 @@ body {
   padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
 }
 
-/* Selection styling */
+/* Crisp readability shadow for captions floating over live WebGL light (no bitmap halo) */
+.atelier-text-legible {
+  text-shadow: 0 2px 14px rgba(4, 16, 12, 0.85);
+}
+
 ::selection {
-  background: rgba(212, 180, 119, 0.28);
+  background: rgba(216, 185, 126, 0.3);
   color: var(--atelier-ivory);
 }
 

@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 const ORGANIZER_KEY = "atelier-test-organizer-key-2026";
 const SCREENSHOT_DIR = path.resolve(
   process.cwd(),
-  process.env.QA_SCREENSHOT_DIR || "qa-screenshots/round-2"
+  process.env.QA_SCREENSHOT_DIR || "qa-screenshots/round-3"
 );
 
 const AUDIT_VIEWPORTS = [
@@ -55,9 +55,7 @@ test.describe("Atelier Secret Santa — E2E, Family Children, Security & Visual 
     ).toHaveValue("Até R$ 50");
 
     await orgPage.getByLabel("Nome do evento *").fill("Natal da Família 2026");
-    await orgPage
-      .getByLabel("Data da revelação (opcional)")
-      .fill("24 de Dezembro às 21h");
+    // Leave eventDate intentionally empty to verify the no-reveal-date workflow
     await orgPage.getByRole("button", { name: "Criar evento" }).click();
 
     await expect(
@@ -87,7 +85,7 @@ test.describe("Atelier Secret Santa — E2E, Family Children, Security & Visual 
       .click();
     await matheusRegPage.getByLabel("Seu nome").fill("Matheus Oliveira");
     await matheusRegPage
-      .getByRole("button", { name: "+ Cadastrar filho(a) junto comigo (opcional)" })
+      .getByRole("button", { name: "Cadastrar filho(a) junto comigo (opcional)" })
       .click();
     await matheusRegPage.getByLabel("Nome do filho 1").fill("Lucas Oliveira");
     await matheusRegPage.screenshot({
@@ -191,7 +189,7 @@ test.describe("Atelier Secret Santa — E2E, Family Children, Security & Visual 
     const latePage = await lateCtx.newPage();
     await latePage.goto(inviteHref!);
     await expect(
-      latePage.getByText("As inscrições já foram encerradas")
+      latePage.getByText("As inscrições foram encerradas")
     ).toBeVisible();
     await expect(
       latePage.getByRole("button", { name: "Participar do sorteio" })
@@ -213,9 +211,9 @@ test.describe("Atelier Secret Santa — E2E, Family Children, Security & Visual 
       path: path.join(SCREENSHOT_DIR, "05-ready-draw-390x844.png"),
     });
 
-    // Click primary draw CTA, capture live 3D opening + descending balloons, then keepsake card
+    // Click primary draw CTA, capture assertive pop-open + fountain confetti + balloons, then keepsake card
     await matheusPage.getByTestId("draw-cta-button").click();
-    await matheusPage.waitForTimeout(2650);
+    await matheusPage.waitForTimeout(1050);
     await matheusPage.screenshot({
       path: path.join(SCREENSHOT_DIR, "05b-opening-balloons-390x844.png"),
     });
@@ -237,7 +235,9 @@ test.describe("Atelier Secret Santa — E2E, Family Children, Security & Visual 
     await matheusPage.getByRole("button", { name: "Lucas" }).click();
     await expect(matheusPage.getByText("Olá, Lucas!")).toBeVisible();
     await matheusPage.getByTestId("draw-cta-button").click();
-    await matheusPage.getByRole("button", { name: "Pular" }).click();
+    await expect(
+      matheusPage.getByTestId("revealed-recipient-name")
+    ).toBeVisible({ timeout: 10000 });
     const lucasRecipient = (
       await matheusPage.getByTestId("revealed-recipient-name").textContent()
     )!.trim();

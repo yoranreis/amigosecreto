@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { createAtelierProceduralTextures } from "./procedural-textures";
 
 export type RevealStage = "waiting" | "ready" | "opening" | "celebrating" | "revealed";
 
@@ -30,8 +31,9 @@ interface ConfettiData {
   x: number;
   y: number;
   z: number;
-  vy: number;
   vx: number;
+  vy: number;
+  vz: number;
   rx: number;
   ry: number;
   rz: number;
@@ -60,80 +62,78 @@ function createSeededRandom(seedInit: number): () => number {
 }
 
 /**
- * Custom photorealistic 3D balloons descending with organic air drag +
- * GPU-instanced golden dust motes & metallic confetti ribbons.
+ * Assertive 3D Celebration System:
+ * - Soft radial-glow golden bokeh sprites (no hard white pixel spheres)
+ * - Explosive fountain confetti bursting UP out of the opened box cavity with realistic gravity arc
+ * - Briskly cascading sculptural 3D satin balloons (wine, emerald, champagne gold, pearl ivory)
  */
 export function CelebrationEffects3D({ stage, tier }: CelebrationEffects3DProps) {
-  const balloonCount = tier === 2 ? 22 : 12;
-  const confettiCount = tier === 2 ? 68 : 34;
-  const moteCount = tier === 2 ? 56 : 26;
+  const balloonCount = tier === 2 ? 22 : 14;
+  const confettiCount = tier === 2 ? 95 : 48;
+  const moteCount = tier === 2 ? 52 : 28;
+
+  const textures = useMemo(() => createAtelierProceduralTextures(), []);
+  useEffect(() => () => textures.dispose(), [textures]);
 
   const balloonGroupRefs = useRef<(THREE.Group | null)[]>([]);
   const confettiRef = useRef<THREE.InstancedMesh | null>(null);
   const motesRef = useRef<THREE.InstancedMesh | null>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-  const celebrationClockRef = useRef(0);
+  const celebrationTimeRef = useRef(0);
 
-  // Realistic teardrop balloon silhouette via LatheGeometry (with tied neck collar)
   const { balloonGeometry, stringGeometry, balloonMaterials } = useMemo(() => {
     const profile: THREE.Vector2[] = [
       new THREE.Vector2(0.0, -0.44),
       new THREE.Vector2(0.036, -0.42),
       new THREE.Vector2(0.02, -0.37),
-      new THREE.Vector2(0.07, -0.31),
-      new THREE.Vector2(0.18, -0.19),
-      new THREE.Vector2(0.28, -0.02),
-      new THREE.Vector2(0.32, 0.14),
-      new THREE.Vector2(0.285, 0.29),
-      new THREE.Vector2(0.19, 0.39),
-      new THREE.Vector2(0.08, 0.435),
+      new THREE.Vector2(0.072, -0.31),
+      new THREE.Vector2(0.185, -0.19),
+      new THREE.Vector2(0.285, -0.02),
+      new THREE.Vector2(0.325, 0.14),
+      new THREE.Vector2(0.29, 0.29),
+      new THREE.Vector2(0.195, 0.39),
+      new THREE.Vector2(0.082, 0.435),
       new THREE.Vector2(0.0, 0.445),
     ];
-    const bGeo = new THREE.LatheGeometry(profile, tier === 2 ? 22 : 16);
+    const bGeo = new THREE.LatheGeometry(profile, tier === 2 ? 24 : 18);
     bGeo.computeVertexNormals();
 
-    // Subtle curled ribbon string below balloon knot
     const tailCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, -0.44, 0),
-      new THREE.Vector3(0.03, -0.62, 0.02),
-      new THREE.Vector3(-0.025, -0.82, -0.02),
+      new THREE.Vector3(0.032, -0.62, 0.02),
+      new THREE.Vector3(-0.028, -0.82, -0.02),
       new THREE.Vector3(0.02, -1.04, 0.015),
     ]);
-    const sGeo = new THREE.TubeGeometry(tailCurve, 12, 0.005, 5, false);
+    const sGeo = new THREE.TubeGeometry(tailCurve, 12, 0.0055, 5, false);
 
-    // Palette-matched satin & brushed metallic balloon materials
     const mats = [
-      // Deep wine satin
       new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color("#8C2639"),
-        roughness: 0.28,
-        metalness: 0.08,
-        clearcoat: 0.55,
-        clearcoatRoughness: 0.22,
-      }),
-      // Deep emerald satin
-      new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color("#134B3C"),
-        roughness: 0.3,
-        metalness: 0.1,
-        clearcoat: 0.48,
-        clearcoatRoughness: 0.24,
-      }),
-      // Brushed champagne metallic
-      new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color("#DFC186"),
+        color: new THREE.Color("#94243B"),
         roughness: 0.24,
-        metalness: 0.72,
-        clearcoat: 0.35,
+        metalness: 0.08,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.18,
+      }),
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color("#145241"),
+        roughness: 0.26,
+        metalness: 0.1,
+        clearcoat: 0.58,
         clearcoatRoughness: 0.2,
       }),
-      // Warm cotton pearl off-white
       new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color("#F5EFE6"),
-        roughness: 0.34,
+        color: new THREE.Color("#E8CA88"),
+        roughness: 0.2,
+        metalness: 0.78,
+        clearcoat: 0.4,
+        clearcoatRoughness: 0.16,
+      }),
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color("#F7F1E7"),
+        roughness: 0.3,
         metalness: 0.06,
-        clearcoat: 0.42,
-        clearcoatRoughness: 0.28,
+        clearcoat: 0.48,
+        clearcoatRoughness: 0.22,
       }),
     ];
 
@@ -147,11 +147,11 @@ export function CelebrationEffects3D({ stage, tier }: CelebrationEffects3DProps)
   const stringMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color("#D4B477"),
-        roughness: 0.45,
-        metalness: 0.55,
+        color: new THREE.Color("#E2C382"),
+        roughness: 0.4,
+        metalness: 0.6,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.72,
       }),
     []
   );
@@ -165,86 +165,97 @@ export function CelebrationEffects3D({ stage, tier }: CelebrationEffects3DProps)
     };
   }, [balloonGeometry, stringGeometry, balloonMaterials, stringMaterial]);
 
-  // Deterministic initial spawns arranged to visibly cascade from top on BOTH portrait mobile and desktop
   const balloons = useMemo<BalloonData[]>(() => {
-    const rand = createSeededRandom(20261224);
+    const rand = createSeededRandom(20261225);
     return Array.from({ length: balloonCount }, (_, i) => {
       const side = i % 2 === 0 ? -1 : 1;
-      const spread = 0.42 + rand() * 1.48;
-      const x0 = i < 4 ? side * (0.28 + rand() * 0.65) : side * spread;
-      const z = -2.4 + rand() * 3.1;
+      const spread = 0.55 + rand() * 1.45;
+      const x0 = i < 4 ? side * (0.45 + rand() * 0.65) : side * spread;
+      const z = -2.3 + rand() * 2.9;
       return {
         x0,
-        y: 2.35 + rand() * 3.8 + (i % 4) * 0.32,
+        y: 1.95 + rand() * 3.1 + (i % 4) * 0.28,
         z,
-        scale: 0.62 + rand() * 0.44,
-        fallSpeed: 1.28 + rand() * 0.78,
-        swayFreq: 0.85 + rand() * 0.85,
-        swayAmp: 0.14 + rand() * 0.22,
+        scale: 0.64 + rand() * 0.44,
+        fallSpeed: 2.15 + rand() * 1.15,
+        swayFreq: 0.95 + rand() * 0.85,
+        swayAmp: 0.16 + rand() * 0.22,
         phase: rand() * Math.PI * 2,
-        rotSpeedY: (rand() - 0.5) * 0.6,
-        rotTilt: 0.09 + rand() * 0.13,
+        rotSpeedY: (rand() - 0.5) * 0.75,
+        rotTilt: 0.1 + rand() * 0.13,
         colorIndex: i % 4,
         targetFloorY: -3.2 - rand() * 1.2,
       };
     });
   }, [balloonCount]);
 
+  // Fountain confetti initialized right inside the open gift box!
   const confetti = useMemo<ConfettiData[]>(() => {
-    const rand = createSeededRandom(987654);
-    return Array.from({ length: confettiCount }, () => ({
-      x: (rand() - 0.5) * 3.6,
-      y: 2.1 + rand() * 4.4,
-      z: -1.8 + rand() * 3.2,
-      vy: 1.05 + rand() * 0.85,
-      vx: (rand() - 0.5) * 0.22,
-      rx: rand() * Math.PI * 2,
-      ry: rand() * Math.PI * 2,
-      rz: rand() * Math.PI * 2,
-      vrx: (rand() - 0.5) * 3.4,
-      vry: (rand() - 0.5) * 3.8,
-      scale: 0.75 + rand() * 0.7,
-      phase: rand() * Math.PI * 2,
-    }));
+    const rand = createSeededRandom(778899);
+    return Array.from({ length: confettiCount }, () => {
+      const angle = rand() * Math.PI * 2;
+      const radialSpeed = 0.55 + rand() * 2.15;
+      return {
+        x: (rand() - 0.5) * 0.6,
+        y: 0.25 + rand() * 0.35,
+        z: (rand() - 0.5) * 0.6,
+        vx: Math.cos(angle) * radialSpeed,
+        vy: 3.8 + rand() * 3.4,
+        vz: Math.sin(angle) * radialSpeed,
+        rx: rand() * Math.PI * 2,
+        ry: rand() * Math.PI * 2,
+        rz: rand() * Math.PI * 2,
+        vrx: (rand() - 0.5) * 8.5,
+        vry: (rand() - 0.5) * 9.5,
+        scale: 0.75 + rand() * 0.75,
+        phase: rand() * Math.PI * 2,
+      };
+    });
   }, [confettiCount]);
 
   const motes = useMemo<MoteData[]>(() => {
     const rand = createSeededRandom(445566);
     return Array.from({ length: moteCount }, () => ({
-      radius: 0.75 + rand() * 2.45,
+      radius: 0.8 + rand() * 2.5,
       angle: rand() * Math.PI * 2,
-      y: -1.3 + rand() * 3.5,
-      speed: (0.08 + rand() * 0.16) * (rand() > 0.5 ? 1 : -1),
-      riseSpeed: 0.05 + rand() * 0.12,
-      scale: 0.008 + rand() * 0.013,
+      y: -1.3 + rand() * 3.6,
+      speed: (0.09 + rand() * 0.16) * (rand() > 0.5 ? 1 : -1),
+      riseSpeed: 0.06 + rand() * 0.14,
+      scale: 0.08 + rand() * 0.11,
       phase: rand() * Math.PI * 2,
     }));
   }, [moteCount]);
 
-  // Reset balloon & confetti positions whenever entering a fresh celebration
+  // Reset fountain burst & balloons whenever starting a fresh opening
   useEffect(() => {
     if (stage === "opening" || stage === "ready" || stage === "waiting") {
-      celebrationClockRef.current = 0;
-      const rand = createSeededRandom(20261224);
+      celebrationTimeRef.current = 0;
+      const bRand = createSeededRandom(20261225);
       balloons.forEach((b, i) => {
-        b.y = 2.35 + rand() * 3.6 + (i % 4) * 0.32;
+        b.y = 1.95 + bRand() * 3.1 + (i % 4) * 0.28;
       });
-      const cRand = createSeededRandom(987654);
+      const cRand = createSeededRandom(778899);
       confetti.forEach((c) => {
-        c.y = 2.1 + cRand() * 4.2;
+        const angle = cRand() * Math.PI * 2;
+        const radialSpeed = 0.55 + cRand() * 2.15;
+        c.x = (cRand() - 0.5) * 0.6;
+        c.y = 0.25 + cRand() * 0.35;
+        c.z = (cRand() - 0.5) * 0.6;
+        c.vx = Math.cos(angle) * radialSpeed;
+        c.vy = 3.8 + cRand() * 3.4;
+        c.vz = Math.sin(angle) * radialSpeed;
       });
     }
   }, [stage, balloons, confetti]);
 
-  // Colorize confetti instances cleanly
   useEffect(() => {
     const mesh = confettiRef.current;
     if (!mesh) return;
     const palette = [
-      new THREE.Color("#E7CA8E"),
-      new THREE.Color("#F5EFE6"),
-      new THREE.Color("#D4B477"),
-      new THREE.Color("#9C2F43"),
+      new THREE.Color("#F2D796"),
+      new THREE.Color("#FBF5E9"),
+      new THREE.Color("#D8B46C"),
+      new THREE.Color("#A62B43"),
     ];
     for (let i = 0; i < confettiCount; i++) {
       mesh.setColorAt(i, palette[i % palette.length]);
@@ -258,35 +269,35 @@ export function CelebrationEffects3D({ stage, tier }: CelebrationEffects3DProps)
     const isOpening = stage === "opening";
     const isCelebrating = stage === "celebrating" || stage === "revealed";
 
-    // 1. Update Golden Dust Motes (InstancedMesh)
+    // 1. Soft Golden Bokeh Stardust (billboarded planes facing camera)
     if (motesRef.current) {
-      const boost = isOpening ? 2.8 : stage === "celebrating" ? 1.7 : 1.0;
+      const boost = isOpening ? 3.2 : stage === "celebrating" ? 1.8 : 1.0;
       for (let i = 0; i < moteCount; i++) {
         const m = motes[i];
         m.angle += m.speed * dt * boost;
-        m.y += m.riseSpeed * dt * (isOpening ? 4.2 : 1.0);
-        if (m.y > 2.6) m.y = -1.1;
+        m.y += m.riseSpeed * dt * (isOpening ? 4.8 : 1.0);
+        if (m.y > 2.8) m.y = -1.2;
 
-        const r = isOpening ? Math.max(0.28, m.radius * 0.72) : m.radius;
+        const r = isOpening ? Math.max(0.32, m.radius * 0.68) : m.radius;
         dummy.position.set(
           Math.cos(m.angle) * r,
           m.y,
-          Math.sin(m.angle) * r - 0.25
+          Math.sin(m.angle) * r - 0.3
         );
-        const twinkle = 0.65 + 0.35 * Math.sin(elapsed * 2.4 + m.phase);
-        dummy.scale.setScalar(m.scale * twinkle * (isOpening ? 1.35 : 1.0));
-        dummy.rotation.set(0, 0, 0);
+        dummy.quaternion.copy(state.camera.quaternion);
+        const twinkle = 0.55 + 0.45 * Math.sin(elapsed * 2.6 + m.phase);
+        dummy.scale.setScalar(m.scale * twinkle * (isOpening ? 1.3 : 1.0));
         dummy.updateMatrix();
         motesRef.current.setMatrixAt(i, dummy.matrix);
       }
       motesRef.current.instanceMatrix.needsUpdate = true;
     }
 
-    // 2. Update Descending 3D Balloons with natural air resistance
+    // 2. Sculptural 3D Balloons cascading smoothly with air resistance
     if (isCelebrating) {
-      celebrationClockRef.current += dt;
-      // Gentle speed damping once the keepsake card is revealed so they become calm bokeh
-      const speedFactor = stage === "revealed" ? 0.38 : 1.0;
+      celebrationTimeRef.current += dt;
+      // Fast lively entrance during celebration, smoothly calming to bokeh on reveal
+      const speedFactor = stage === "revealed" ? 0.28 : 1.0;
 
       for (let i = 0; i < balloonCount; i++) {
         const b = balloons[i];
@@ -295,7 +306,7 @@ export function CelebrationEffects3D({ stage, tier }: CelebrationEffects3DProps)
 
         b.y -= b.fallSpeed * dt * speedFactor;
         if (b.y < b.targetFloorY) {
-          b.y = 4.6 + (i % 4) * 0.65;
+          b.y = 3.8 + (i % 4) * 0.55;
         }
 
         const swayX = Math.sin(elapsed * b.swayFreq + b.phase) * b.swayAmp;
@@ -316,25 +327,33 @@ export function CelebrationEffects3D({ stage, tier }: CelebrationEffects3DProps)
       }
     }
 
-    // 3. Update 3D Metallic Confetti Ribbons (InstancedMesh)
+    // 3. Fountain Confetti erupting UP from box then fluttering down gently
     if (confettiRef.current) {
-      const showConfetti = isCelebrating;
-      confettiRef.current.visible = showConfetti;
-      if (showConfetti) {
-        const speedFactor = stage === "revealed" ? 0.35 : 1.0;
+      confettiRef.current.visible = isCelebrating;
+      if (isCelebrating) {
+        const gravity = stage === "revealed" ? 1.4 : 6.4;
+        const drag = stage === "revealed" ? 0.96 : 0.985;
         for (let i = 0; i < confettiCount; i++) {
           const c = confetti[i];
-          c.y -= c.vy * dt * speedFactor;
-          c.x += Math.sin(elapsed * 1.9 + c.phase) * 0.25 * dt * speedFactor + c.vx * dt;
-          c.rx += c.vrx * dt * speedFactor;
-          c.ry += c.vry * dt * speedFactor;
-          if (c.y < -2.9) {
-            c.y = 4.2 + (i % 6) * 0.45;
+          c.vy -= gravity * dt;
+          if (c.vy < -1.15) c.vy = -1.15; // air terminal velocity flutter
+          c.vx *= drag;
+          c.vz *= drag;
+          c.x += (c.vx + Math.sin(elapsed * 2.4 + c.phase) * 0.22) * dt;
+          c.y += c.vy * dt;
+          c.z += c.vz * dt;
+          c.rx += c.vrx * dt * (stage === "revealed" ? 0.35 : 1);
+          c.ry += c.vry * dt * (stage === "revealed" ? 0.35 : 1);
+
+          if (c.y < -3.0) {
+            c.y = 3.6 + (i % 6) * 0.35;
+            c.vy = -0.8;
+            c.vx = (Math.sin(i * 12.7) * 0.15);
           }
 
           dummy.position.set(c.x, c.y, c.z);
           dummy.rotation.set(c.rx, c.ry, c.rz);
-          dummy.scale.set(0.065 * c.scale, 0.028 * c.scale, 0.008);
+          dummy.scale.set(0.075 * c.scale, 0.032 * c.scale, 0.008);
           dummy.updateMatrix();
           confettiRef.current.setMatrixAt(i, dummy.matrix);
         }
@@ -345,13 +364,13 @@ export function CelebrationEffects3D({ stage, tier }: CelebrationEffects3DProps)
 
   return (
     <group>
-      {/* Delicate Golden Stardust Motes */}
+      {/* Soft Golden Bokeh Stardust Sprites */}
       <instancedMesh ref={motesRef} args={[undefined, undefined, moteCount]}>
-        <sphereGeometry args={[1, 8, 8]} />
+        <planeGeometry args={[1, 1]} />
         <meshBasicMaterial
-          color="#F5DC9F"
+          map={textures.bokehGlow}
           transparent
-          opacity={0.72}
+          opacity={0.78}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
@@ -376,7 +395,7 @@ export function CelebrationEffects3D({ stage, tier }: CelebrationEffects3DProps)
         ))}
       </group>
 
-      {/* 3D Metallic Confetti */}
+      {/* 3D Metallic Fountain Confetti */}
       <instancedMesh
         ref={confettiRef}
         args={[undefined, undefined, confettiCount]}
@@ -384,9 +403,9 @@ export function CelebrationEffects3D({ stage, tier }: CelebrationEffects3DProps)
       >
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial
-          roughness={0.28}
-          metalness={0.78}
-          envMapIntensity={1.4}
+          roughness={0.22}
+          metalness={0.85}
+          envMapIntensity={1.6}
         />
       </instancedMesh>
     </group>
