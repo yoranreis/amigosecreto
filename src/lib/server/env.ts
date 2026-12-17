@@ -20,8 +20,16 @@ export interface ServerConfig {
 export function getServerConfig(): ServerConfig {
   assertServerSide();
 
-  const upstashUrl = process.env.UPSTASH_REDIS_REST_URL?.trim() || null;
-  const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim() || null;
+  const upstashUrl =
+    process.env.UPSTASH_REDIS_REST_URL?.trim() ||
+    process.env.KV_REST_API_URL?.trim() ||
+    process.env.STORAGE_KV_REST_API_URL?.trim() ||
+    null;
+  const upstashToken =
+    process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ||
+    process.env.KV_REST_API_TOKEN?.trim() ||
+    process.env.STORAGE_KV_REST_API_TOKEN?.trim() ||
+    null;
 
   const useInMemoryMock =
     process.env.VERCEL !== "1" &&
@@ -30,7 +38,7 @@ export function getServerConfig(): ServerConfig {
 
   if (!useInMemoryMock && (!upstashUrl || !upstashToken)) {
     throw new Error(
-      "Upstash Redis não configurado. Defina UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN nas variáveis de ambiente."
+      "Upstash Redis não configurado. Defina UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN (ou conecte a integração Upstash na Vercel que cria KV_REST_API_URL / KV_REST_API_TOKEN)."
     );
   }
 
