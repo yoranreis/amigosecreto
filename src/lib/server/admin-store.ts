@@ -39,6 +39,7 @@ function parseEventMeta(raw: Record<string, string> | null): EventMeta | null {
     eventDate: raw.eventDate || null,
     giftBudget: raw.giftBudget || null,
     status: raw.status === "RELEASED" ? "RELEASED" : "OPEN",
+    drawVersion: Number.parseInt(raw.drawVersion || "1", 10) || 1,
     createdAt: raw.createdAt || new Date().toISOString(),
     ttlSeconds: Number.parseInt(raw.ttlSeconds || "2592000", 10) || 2_592_000,
   };
@@ -128,6 +129,7 @@ export async function createEvent(input: {
     eventDate: input.eventDate?.trim() || null,
     giftBudget: input.giftBudget?.trim() || null,
     status: "OPEN",
+    drawVersion: 1,
     createdAt,
     ttlSeconds: eventTtlSeconds,
   };
@@ -140,6 +142,7 @@ export async function createEvent(input: {
     eventDate: meta.eventDate ?? "",
     giftBudget: meta.giftBudget ?? "",
     status: meta.status,
+    drawVersion: String(meta.drawVersion),
     createdAt: meta.createdAt,
     ttlSeconds: String(meta.ttlSeconds),
   });
@@ -423,6 +426,7 @@ export async function releaseEventDraw(
       secretsKey: REDIS_KEYS.eventSecrets(slug),
       exclusionsKey: REDIS_KEYS.eventExclusions(slug),
       assignments: encryptedAssignments,
+      drawVersion: meta.drawVersion,
       ttlSeconds: meta.ttlSeconds,
     });
 
@@ -434,6 +438,55 @@ export async function releaseEventDraw(
       status: "RELEASED",
       approvedCount: approvedIds.length,
     };
+  } finally {
+    await redis.del(lockKey);
+  }
+}
+
+/**
+ * Replace the complete draw, keeping registrations closed and preserving all
+ * participant sessions and restrictions. No private result is read or returned.
+ */
+export async function redrawEvent(
+  slug: string,
+  expectedVersion: number
+): Promise<{ status: "RELEASED" }> {
+  const redis = getRedis();
+  const lockKey = REDIS_KEYS.eventReleaseLock(slug);
+  const lockAcquired = await redis.set(lockKey, "1", { ex: 15, nx: true });
+  if (!lockAcquired) {
+    throw new DomainError("Outra alteração no sorteio está em andamento.", 409);
+  }
+
+  try {
+    const meta = parseEventMeta(await redis.hgetall(REDIS_KEYS.eventMeta(slug)));
+    if (!meta) throw new DomainError("Evento não encontrado.", 404);
+    if (meta.status !== "RELEASED" || meta.drawVersion !== expectedVersion) {
+      throw new DomainError("O estado do evento mudou. Atualize o painel antes de tentar novamente.", 409);
+    }
+    const [rawParticipants, rawExclusions] = await Promise.all([
+      redis.hgetall(REDIS_KEYS.eventParticipants(slug)),
+      redis.smembers(REDIS_KEYS.eventExclusions(slug)),
+    ]);
+    const approvedIds = parseParticipants(rawParticipants)
+      .filter((p) => p.status === "APPROVED")
+      .map((p) => p.id);
+
+    let assignments: Record<string, string>;
+    try {
+      assignments = generateSecureDraw(approvedIds, parseExclusions(rawExclusions));
+    } catch (err) {
+      if (err instanceof DrawInfeasibleError) throw new DomainError(err.message, 422);
+      throw err;
+    }
+    const encrypted: Record<string, string> = {};
+    for (const [giverId, receiverId] of Object.entries(assignments)) {
+      encrypted[giverId] = encryptAssignment(meta.id, giverId, receiverId);
+    }
+    if (!(await redis.atomicRedrawEvent(slug, encrypted, expectedVersion, meta.ttlSeconds))) {
+      throw new DomainError("O sorteio já foi alterado. Atualize o painel.", 409);
+    }
+    return { status: "RELEASED" };
   } finally {
     await redis.del(lockKey);
   }

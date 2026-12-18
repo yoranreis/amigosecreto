@@ -57,6 +57,7 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
 
   // Release confirmation state
   const [confirmRelease, setConfirmRelease] = useState(false);
+  const [redrawing, setRedrawing] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -276,6 +277,28 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
       });
     } finally {
       setReleasing(false);
+    }
+  };
+
+  const handleRedraw = async () => {
+    if (!selectedSlug || refreshing || redrawing || eventView?.meta.slug !== selectedSlug) return;
+    if (!window.confirm("Realizar um novo sorteio? Todos os resultados anteriores perderão a validade. Os participantes aprovados, as restrições e os acessos serão preservados. As inscrições continuarão fechadas.")) return;
+    setFeedback(null);
+    setRedrawing(true);
+    try {
+      const res = await fetch(`/api/admin/events/${selectedSlug}/redraw`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ drawVersion: eventView.meta.drawVersion }) });
+      const data = (await res.json()) as { status?: string; error?: string };
+      if (!res.ok) {
+        setFeedback({ type: "error", text: data.error || "Não foi possível refazer o sorteio." });
+        return;
+      }
+      setConfirmRelease(false);
+      await Promise.all([fetchEventDetail(selectedSlug), fetchEvents()]);
+      setFeedback({ type: "ok", text: "Novo sorteio liberado! Os resultados anteriores foram invalidados. Os participantes e acessos foram mantidos. Avise todos para atualizar a página e revelar novamente." });
+    } catch {
+      setFeedback({ type: "error", text: "Falha de conexão. Atualize a lista para confirmar o estado do evento." });
+    } finally {
+      setRedrawing(false);
     }
   };
 
@@ -935,13 +958,13 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                   ) : (
                     <div className="space-y-4 rounded-xl border border-champagne/40 bg-emerald-dark/75 p-6">
                       <p className="font-serif text-2xl font-medium text-ivory">
-                        Confirmar liberação definitiva?
+                        Confirmar liberação do sorteio?
                       </p>
                       <p className="text-sm leading-relaxed text-ivory/82">
                         Ao confirmar, novas inscrições serão bloqueadas
-                        permanentemente, o sorteio criptográfico será selado no
+                        e o sorteio criptográfico será selado no
                         servidor para os {approvedCount} participantes aprovados e
-                        ninguém (nem mesmo você) poderá ver ou alterar as duplas.
+                        ninguém (nem mesmo você) poderá ver as duplas no painel ou alterar uma atribuição individual.
                       </p>
                       <div className="flex flex-wrap gap-3">
                         <button
@@ -982,6 +1005,18 @@ export function OrganizerStudio({ initialAuthenticated }: OrganizerStudioProps) 
                     Por proteção absoluta à privacidade do grupo, este painel não
                     exibe atribuições, nem indicadores, contagens ou horários de
                     revelação.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={redrawing || refreshing || eventView.meta.slug !== selectedSlug}
+                    onClick={handleRedraw}
+                    className="atelier-ghost-btn mt-3 inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-xs font-semibold uppercase tracking-[0.12em] sm:w-auto"
+                  >
+                    <RefreshIcon size={15} className={redrawing ? "animate-spin" : ""} />
+                    {redrawing ? "Sorteando novamente..." : "Realizar novo sorteio"}
+                  </button>
+                  <p className="text-xs leading-relaxed text-ivory/75">
+                    A lista permanece fechada. Todos os resultados anteriores serão invalidados, sem exibir quem abriu ou quem sorteou quem.
                   </p>
                 </div>
               )}

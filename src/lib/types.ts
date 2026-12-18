@@ -9,6 +9,7 @@ export interface EventMeta {
   eventDate: string | null;
   giftBudget: string | null;
   status: EventStatus;
+  drawVersion: number;
   createdAt: string;
   ttlSeconds: number;
 }
@@ -65,6 +66,7 @@ export interface PublicEventInfo {
   eventDate: string | null;
   giftBudget: string | null;
   status: EventStatus;
+  drawVersion: number;
 }
 
 export interface ManagedMemberView {

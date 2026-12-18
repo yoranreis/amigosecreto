@@ -12,6 +12,7 @@ import { POST as adminAuthPost } from "@/app/api/admin/auth/route";
 import { GET as adminEventsGet, POST as adminEventsPost } from "@/app/api/admin/events/route";
 import { GET as adminEventDetailGet } from "@/app/api/admin/events/[slug]/route";
 import { PATCH as adminApprovePatch } from "@/app/api/admin/events/[slug]/participants/[pid]/route";
+import { POST as adminRedrawPost } from "@/app/api/admin/events/[slug]/redraw/route";
 import { POST as adminReleasePost } from "@/app/api/admin/events/[slug]/release/route";
 import { POST as registerPost } from "@/app/api/events/[slug]/register/route";
 import { POST as recoverPost } from "@/app/api/events/[slug]/recover/route";
@@ -87,6 +88,16 @@ describe("HTTP API Routes — Security Headers, Cookies, CSRF, Rate Limit & Isol
     expect(loginRes.headers.get("cache-control")).toContain("no-store");
     expect(loginRes.headers.get("x-robots-tag")).toContain("noindex");
     expect(loginRes.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("protects whole-event redraw behind organizer authentication and same-origin checks", async () => {
+    const slug = "event-test";
+    const context = { params: Promise.resolve({ slug }) };
+    const url = `http://localhost:3000/api/admin/events/${slug}/redraw`;
+    const unauth = await adminRedrawPost(makeReq(url, { method: "POST", body: { drawVersion: 1 } }), context);
+    expect(unauth.status).toBe(401);
+    const crossOrigin = await adminRedrawPost(makeReq(url, { method: "POST", body: { drawVersion: 1 }, headers: { origin: "https://untrusted.example" } }), context);
+    expect(crossOrigin.status).toBe(403);
   });
 
   it("enforces full HTTP flow isolation, no-store on reveal, and rate-limits recovery brute force", async () => {

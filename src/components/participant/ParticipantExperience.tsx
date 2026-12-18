@@ -244,6 +244,41 @@ export function ParticipantExperience({
     };
   }, [step, participant, event.slug, event.status, activeMemberId]);
 
+  // A cancelled draw must never remain visible after the event changes.
+  useEffect(() => {
+    if (event.status !== "RELEASED") return;
+    let disposed = false;
+    let checking = false;
+    const checkRound = async () => {
+      if (disposed || checking || document.visibilityState === "hidden") return;
+      checking = true;
+      try {
+        const res = await fetch(`/api/events/${event.slug}/public`, { cache: "no-store" });
+        if (!res.ok || disposed) return;
+        const data = (await res.json()) as { event: PublicEventInfo };
+        if (!disposed && (data.event.status !== event.status || data.event.drawVersion !== event.drawVersion)) {
+          setRevealedByMember({});
+          setVisibleByMember({});
+          window.location.reload();
+        }
+      } catch {
+        // Retry after connectivity returns.
+      } finally {
+        checking = false;
+      }
+    };
+    const timer = window.setInterval(checkRound, POLL_INTERVAL_MS);
+    document.addEventListener("visibilitychange", checkRound);
+    window.addEventListener("focus", checkRound);
+    void checkRound();
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", checkRound);
+      window.removeEventListener("focus", checkRound);
+    };
+  }, [event.slug, event.status, event.drawVersion]);
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -409,12 +444,19 @@ export function ParticipantExperience({
         });
         const data = (await res.json()) as {
           recipientName?: string;
+          drawVersion?: number;
           error?: string;
         };
         if (!res.ok || !data.recipientName) {
           setErrorMsg(
             data.error || "Não foi possível revelar seu amigo secreto neste momento."
           );
+          return null;
+        }
+        if (data.drawVersion !== event.drawVersion) {
+          setRevealedByMember({});
+          setVisibleByMember({});
+          window.location.reload();
           return null;
         }
         setRevealedByMember((prev) => ({
@@ -441,7 +483,7 @@ export function ParticipantExperience({
         setLoadingReveal(false);
       }
     },
-    [event.slug]
+    [event.slug, event.drawVersion]
   );
 
   const handleSelectMember = (member: ManagedMemberView) => {
@@ -456,7 +498,7 @@ export function ParticipantExperience({
   const handleStartReveal = async () => {
     if (!activeMember) return;
     const memberId = activeMember.participantId;
-    const name = revealedByMember[memberId] ?? (await fetchPrivateResult(memberId));
+    const name = await fetchPrivateResult(memberId);
     if (!name) return;
 
     setVisibleByMember({ [memberId]: true });
@@ -472,17 +514,15 @@ export function ParticipantExperience({
       setVisibleByMember({});
       return;
     }
-    if (!revealedByMember[memberId]) {
-      const fetched = await fetchPrivateResult(memberId);
-      if (!fetched) return;
-    }
+    const fetched = await fetchPrivateResult(memberId);
+    if (!fetched) return;
     setVisibleByMember({ [memberId]: true });
   };
 
   const handleReplayOpening = async () => {
     if (!activeMember) return;
     const memberId = activeMember.participantId;
-    const name = revealedByMember[memberId] ?? (await fetchPrivateResult(memberId));
+    const name = await fetchPrivateResult(memberId);
     if (!name) return;
     setVisibleByMember({ [memberId]: true });
     setStep("opening");

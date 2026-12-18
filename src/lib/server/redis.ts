@@ -1,5 +1,6 @@
 import { Redis } from "@upstash/redis";
 import { getServerConfig } from "./env";
+import { REDIS_KEYS } from "./keys";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -35,6 +36,7 @@ export interface AtomicReleaseInput {
   secretsKey: string;
   exclusionsKey: string;
   assignments: Record<string, string>;
+  drawVersion: number;
   ttlSeconds: number;
 }
 
@@ -58,6 +60,8 @@ export interface AtelierRedisAdapter {
   ): Promise<RateLimitResult>;
   atomicRegisterParticipant(input: AtomicRegisterInput): Promise<AtomicRegisterStatus>;
   atomicReleaseEvent(input: AtomicReleaseInput): Promise<"RELEASED" | "ALREADY_RELEASED">;
+  atomicRedrawEvent(slug: string, assignments: Record<string, string>, expectedVersion: number, ttlSeconds: number): Promise<boolean>;
+  atomicMarkOpened(slug: string, participantId: string, drawVersion: number, ttlSeconds: number): Promise<boolean>;
 }
 
 // ============================================================================
@@ -113,7 +117,7 @@ return "OK"
 
 const LUA_ATOMIC_RELEASE = `
 local status = redis.call("HGET", KEYS[1], "status")
-if status ~= "OPEN" then
+if status ~= "OPEN" or (redis.call("HGET", KEYS[1], "drawVersion") or "1") ~= ARGV[2] then
   return "ALREADY_RELEASED"
 end
 if redis.call("HLEN", KEYS[2]) > 0 then
@@ -121,7 +125,7 @@ if redis.call("HLEN", KEYS[2]) > 0 then
 end
 local ttl = tonumber(ARGV[1])
 local count = #ARGV
-for i = 2, count, 2 do
+for i = 3, count, 2 do
   redis.call("HSET", KEYS[2], ARGV[i], ARGV[i + 1])
 end
 redis.call("HSET", KEYS[1], "status", "RELEASED")
@@ -133,6 +137,30 @@ if redis.call("EXISTS", KEYS[5]) == 1 then
   redis.call("EXPIRE", KEYS[5], ttl)
 end
 return "RELEASED"
+`;
+
+// Atomically replace the entire draw without re-opening registration.
+const LUA_ATOMIC_REDRAW = `
+local status = redis.call("HGET", KEYS[1], "status")
+local version = tonumber(redis.call("HGET", KEYS[1], "drawVersion") or "1")
+if status ~= "RELEASED" or version ~= tonumber(ARGV[1]) then return 0 end
+redis.call("DEL", KEYS[2], KEYS[3])
+for i = 3, #ARGV, 2 do
+  redis.call("HSET", KEYS[2], ARGV[i], ARGV[i + 1])
+end
+redis.call("EXPIRE", KEYS[2], tonumber(ARGV[2]))
+redis.call("HSET", KEYS[1], "drawVersion", tostring(version + 1))
+return 1
+`;
+
+// Reject in-flight reveals from a cancelled round without affecting the new round.
+const LUA_ATOMIC_MARK_OPENED = `
+local status = redis.call("HGET", KEYS[1], "status")
+local version = redis.call("HGET", KEYS[1], "drawVersion") or "1"
+if status ~= "RELEASED" or version ~= ARGV[1] then return 0 end
+redis.call("SADD", KEYS[2], ARGV[2])
+redis.call("EXPIRE", KEYS[2], tonumber(ARGV[3]))
+return 1
 `;
 
 export function normalizeHGetAllResult(res: unknown): Record<string, string> | null {
@@ -288,7 +316,7 @@ class UpstashAdapter implements AtelierRedisAdapter {
   async atomicReleaseEvent(
     input: AtomicReleaseInput
   ): Promise<"RELEASED" | "ALREADY_RELEASED"> {
-    const args: string[] = [String(input.ttlSeconds)];
+    const args: string[] = [String(input.ttlSeconds), String(input.drawVersion)];
     for (const [giverId, encrypted] of Object.entries(input.assignments)) {
       args.push(giverId, encrypted);
     }
@@ -306,6 +334,26 @@ class UpstashAdapter implements AtelierRedisAdapter {
     )) as "RELEASED" | "ALREADY_RELEASED";
 
     return res;
+  }
+
+  async atomicRedrawEvent(slug: string, assignments: Record<string, string>, expectedVersion: number, ttlSeconds: number): Promise<boolean> {
+    const args = [String(expectedVersion), String(ttlSeconds)];
+    for (const [giverId, encrypted] of Object.entries(assignments)) args.push(giverId, encrypted);
+    const result = await this.client.eval(
+      LUA_ATOMIC_REDRAW,
+      [REDIS_KEYS.eventMeta(slug), REDIS_KEYS.eventAssignments(slug), REDIS_KEYS.eventOpened(slug)],
+      args
+    );
+    return Number(result) === 1;
+  }
+
+  async atomicMarkOpened(slug: string, participantId: string, drawVersion: number, ttlSeconds: number): Promise<boolean> {
+    const result = await this.client.eval(
+      LUA_ATOMIC_MARK_OPENED,
+      [REDIS_KEYS.eventMeta(slug), REDIS_KEYS.eventOpened(slug)],
+      [String(drawVersion), participantId, String(ttlSeconds)]
+    );
+    return Number(result) === 1;
   }
 }
 
@@ -528,7 +576,7 @@ class TestOnlyMemoryRedisAdapter implements AtelierRedisAdapter {
     input: AtomicReleaseInput
   ): Promise<"RELEASED" | "ALREADY_RELEASED"> {
     const status = await this.hget(input.metaKey, "status");
-    if (status !== "OPEN") return "ALREADY_RELEASED";
+    if (status !== "OPEN" || Number(await this.hget(input.metaKey, "drawVersion") ?? "1") !== input.drawVersion) return "ALREADY_RELEASED";
     const existing = await this.hgetall(input.assignmentsKey);
     if (existing && Object.keys(existing).length > 0) {
       return "ALREADY_RELEASED";
@@ -541,6 +589,35 @@ class TestOnlyMemoryRedisAdapter implements AtelierRedisAdapter {
     await this.expire(input.secretsKey, input.ttlSeconds);
     await this.expire(input.exclusionsKey, input.ttlSeconds);
     return "RELEASED";
+  }
+
+  async atomicRedrawEvent(slug: string, assignments: Record<string, string>, expectedVersion: number, ttlSeconds: number): Promise<boolean> {
+    const meta = this.getValid(REDIS_KEYS.eventMeta(slug));
+    if (!meta || meta.type !== "hash") return false;
+    const values = meta.value as Map<string, string>;
+    if (values.get("status") !== "RELEASED" || Number(values.get("drawVersion") ?? "1") !== expectedVersion) return false;
+    this.store.delete(REDIS_KEYS.eventOpened(slug));
+    this.store.set(REDIS_KEYS.eventAssignments(slug), {
+      type: "hash", value: new Map(Object.entries(assignments)), expiresAt: Date.now() + ttlSeconds * 1000,
+    });
+    values.set("drawVersion", String(expectedVersion + 1));
+    return true;
+  }
+
+  async atomicMarkOpened(slug: string, participantId: string, drawVersion: number, ttlSeconds: number): Promise<boolean> {
+    const meta = this.getValid(REDIS_KEYS.eventMeta(slug));
+    if (!meta || meta.type !== "hash") return false;
+    const values = meta.value as Map<string, string>;
+    if (values.get("status") !== "RELEASED" || Number(values.get("drawVersion") ?? "1") !== drawVersion) return false;
+    const key = REDIS_KEYS.eventOpened(slug);
+    let opened = this.getValid(key);
+    if (!opened || opened.type !== "set") {
+      opened = { type: "set", value: new Set<string>(), expiresAt: null };
+      this.store.set(key, opened);
+    }
+    (opened.value as Set<string>).add(participantId);
+    opened.expiresAt = Date.now() + ttlSeconds * 1000;
+    return true;
   }
 
   clearAll(): void {

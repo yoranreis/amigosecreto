@@ -17,6 +17,7 @@ import {
   createOrganizerSession,
   getAdminEventView,
   releaseEventDraw,
+  redrawEvent,
   setParticipantApproval,
   verifyOrganizerSession,
 } from "@/lib/server/admin-store";
@@ -229,6 +230,54 @@ describe("Security, Privacy, Impersonation, Concurrency & Zero-Leakage Audit", (
     const selfView = await getParticipantSelfView(event.slug, p1.sessionToken);
     expect(selfView?.hasOpened).toBe(true);
     expect(JSON.stringify(selfView)).not.toContain(reveals[0].recipientName);
+  });
+
+  it("redraws all approved members without reopening registration or invalidating sessions", async () => {
+    const event = await createEvent({ name: "Novo sorteio" });
+    const people = [];
+    for (const name of ["Ana", "Bruno", "Clara", "Davi"]) people.push(await registerParticipant(event.slug, name));
+    // Keep a distinct pending participant outside both draws.
+    const pending = await registerParticipant(event.slug, "Eva");
+    for (const person of people) {
+      await setParticipantApproval(event.slug, person.participant.id, "APPROVED");
+    }
+    await addExclusion(event.slug, people[0].participant.id, people[1].participant.id);
+    await releaseEventDraw(event.slug);
+    // Legacy events without a persisted version must also be compatible.
+    await getRedis().hdel(REDIS_KEYS.eventMeta(event.slug), "drawVersion");
+    await revealParticipantAssignment(event.slug, people[0].sessionToken);
+    expect((await getParticipantSelfView(event.slug, people[0].sessionToken))?.hasOpened).toBe(true);
+    const firstView = await getAdminEventView(event.slug);
+    expect(firstView?.meta.drawVersion).toBe(1);
+
+    const outcomes = await Promise.allSettled([
+      redrawEvent(event.slug, 1), redrawEvent(event.slug, 1),
+    ]);
+    expect(outcomes.filter(v => v.status === "fulfilled")).toHaveLength(1);
+    expect(outcomes.filter(v => v.status === "rejected")).toHaveLength(1);
+    expect(await getRedis().atomicMarkOpened(event.slug, people[0].participant.id, 1, event.ttlSeconds)).toBe(false);
+
+    const nextView = await getAdminEventView(event.slug);
+    expect(nextView?.meta.status).toBe("RELEASED");
+    expect(nextView?.meta.drawVersion).toBe(2);
+    expect(nextView?.participants).toEqual(firstView?.participants);
+    expect(nextView?.exclusions).toEqual(firstView?.exclusions);
+    expect(JSON.stringify(nextView)).not.toContain("hasOpened");
+    expect(JSON.stringify(nextView)).not.toContain("recipientName");
+    await expect(registerParticipant(event.slug, "Fernando")).rejects.toMatchObject({ statusCode: 409 });
+    await expect(revealParticipantAssignment(event.slug, pending.sessionToken)).rejects.toMatchObject({ statusCode: 403 });
+    for (const person of people) {
+      expect((await getParticipantSelfView(event.slug, person.sessionToken))?.hasOpened).toBe(false);
+    }
+    const results = await Promise.all(people.map(person => revealParticipantAssignment(event.slug, person.sessionToken)));
+    expect(new Set(results.map(result => result.recipientName)).size).toBe(people.length);
+    for (const result of results) {
+      expect(result.recipientName).not.toBe(result.participantName);
+      expect(result.drawVersion).toBe(2);
+      if (result.participantName === "Ana") expect(result.recipientName).not.toBe("Bruno");
+      if (result.participantName === "Bruno") expect(result.recipientName).not.toBe("Ana");
+    }
+    await expect(redrawEvent(event.slug, 1)).rejects.toMatchObject({ statusCode: 409 });
   });
 
   it("enforces organizer authentication and atomic rate limiting", async () => {

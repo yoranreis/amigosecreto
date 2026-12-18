@@ -28,6 +28,7 @@ export async function revealParticipantAssignment(
   eventName: string;
   eventDate: string | null;
   giftBudget: string | null;
+  drawVersion: number;
 }> {
   const auth = await authenticateParticipantBySession(slug, sessionToken);
   if (!auth) {
@@ -89,9 +90,12 @@ export async function revealParticipantAssignment(
   const receiver = JSON.parse(rawReceiver) as ParticipantRecord;
 
   // Idempotently mark private boolean flag (no timestamp, no ordering, invisible to organizer)
-  const openedKey = REDIS_KEYS.eventOpened(slug);
-  await redis.sadd(openedKey, target.id);
-  await redis.expire(openedKey, auth.meta.ttlSeconds);
+  const marked = await redis.atomicMarkOpened(
+    slug, target.id, auth.meta.drawVersion, auth.meta.ttlSeconds
+  );
+  if (!marked) {
+    throw new DomainError("O sorteio foi reiniciado. Atualize a página e aguarde a nova liberação.", 409);
+  }
 
   return {
     participantId: target.id,
@@ -100,5 +104,6 @@ export async function revealParticipantAssignment(
     eventName: auth.meta.name,
     eventDate: auth.meta.eventDate,
     giftBudget: auth.meta.giftBudget,
+    drawVersion: auth.meta.drawVersion,
   };
 }

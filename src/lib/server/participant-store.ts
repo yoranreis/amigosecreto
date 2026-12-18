@@ -30,6 +30,7 @@ function parseMeta(raw: Record<string, string> | null): EventMeta | null {
     eventDate: raw.eventDate || null,
     giftBudget: raw.giftBudget || null,
     status: raw.status === "RELEASED" ? "RELEASED" : "OPEN",
+    drawVersion: Number.parseInt(raw.drawVersion || "1", 10) || 1,
     createdAt: raw.createdAt || new Date().toISOString(),
     ttlSeconds: Number.parseInt(raw.ttlSeconds || "2592000", 10) || 2_592_000,
   };
@@ -45,6 +46,7 @@ export async function getPublicEventInfo(slug: string): Promise<PublicEventInfo 
     eventDate: meta.eventDate,
     giftBudget: meta.giftBudget,
     status: meta.status,
+    drawVersion: meta.drawVersion,
   };
 }
 
